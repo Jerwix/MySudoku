@@ -20,6 +20,13 @@ import 'package:sudoku/ui/palette.dart';
 void main() {
   final bank = Bank(File('assets/puzzles.bin').readAsBytesSync());
   late Directory dir;
+  // The default test font is far wider than the real one.
+  setUpAll(() async {
+    final font = File('assets/web/Roboto-Medium.ttf').readAsBytesSync();
+    await (FontLoader(
+      'Roboto',
+    )..addFont(Future.value(ByteData.sublistView(font)))).load();
+  });
   setUp(() {
     dir = Directory.systemTemp.createTempSync('sudoku');
     store = Store(bank, IoFiles(dir.path));
@@ -234,6 +241,78 @@ void main() {
         .firstWhere((l) => l.startsWith('version: '));
     await start(t);
     expect(find.text('v${line.substring(9).split('+').first}'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the tutorial shows every button and saves nothing', (t) async {
+    await start(t);
+    Rect bubble() => t.getRect(
+      find
+          .ancestor(
+            of: find.text('Quit tutorial'),
+            matching: find.byType(Material),
+          )
+          .at(1),
+    );
+    List<Rect> lit() => [
+      for (final c in t.widgetList<CustomPaint>(find.byType(CustomPaint)))
+        if ('${c.painter.runtimeType}' == '_Dim')
+          ...(c.painter as dynamic).lit as List<Rect>,
+    ];
+    Future<int> walk(Size size) async {
+      await tap(t, find.byTooltip('How to play'));
+      final seen = <String>[];
+      while (true) {
+        final box = bubble(), spots = lit();
+        expect(
+          Rect.fromLTRB(0, 0, size.width, size.height).contains(box.topLeft),
+          true,
+        );
+        expect(box.bottom <= size.height && box.right <= size.width, true);
+        expect(spots, isNotEmpty);
+        seen.add('${spots.first} ${box.height}');
+        final spot = spots.first;
+        expect(spot.top >= -1 && spot.bottom <= size.height + 1, true);
+        // The text never covers the parts it is about.
+        expect(
+          spots.any(box.overlaps),
+          false,
+          reason: '$size, step ${seen.length}',
+        );
+        await t.pump(const Duration(seconds: 3)); // the demo plays
+        if (find.text('Done').evaluate().isNotEmpty) break;
+        await tap(t, find.text('Next'));
+      }
+      await tap(t, find.text('Back'));
+      await tap(t, find.text('Next'));
+      await tap(t, find.text('Done'));
+      expect(find.text('Play'), findsOneWidget);
+      return seen.length;
+    }
+
+    expect(await walk(const Size(360, 780)), 19);
+    t.view
+      ..physicalSize = const Size(968, 620)
+      ..devicePixelRatio = 1
+      ..padding = FakeViewPadding.zero;
+    await settle(t);
+    expect(await walk(const Size(968, 620)), 19);
+
+    await tap(t, find.byTooltip('How to play'));
+    await tap(t, find.text('Quit tutorial'));
+    expect(find.text('Play'), findsOneWidget);
+    expect((store.hasUnfinished, store.history.length), (false, 0));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the marker button says whether it is on', (t) async {
+    await start(t);
+    await tap(t, find.text('Play'));
+    await tap(t, find.text('Easy'));
+    await tap(t, find.text('Marker Off'));
+    expect(find.text('Marker Off'), findsNothing);
+    await tap(t, find.text('Marker On'));
+    expect(find.text('Marker Off'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

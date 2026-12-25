@@ -5,6 +5,7 @@ import '../store.dart';
 import 'common.dart';
 import 'palette.dart';
 import 'preview.dart';
+import 'spot.dart';
 import 'themes_page.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -32,11 +33,14 @@ class SettingsPage extends StatelessWidget {
           bool on,
           ValueChanged<bool> set, [
           String? sub,
-        ]) => SwitchListTile(
-          title: Text(t),
-          subtitle: sub == null ? null : Text(sub),
-          value: on,
-          onChanged: set,
+        ]) => Spot(
+          t,
+          child: SwitchListTile(
+            title: Text(t),
+            subtitle: sub == null ? null : Text(sub),
+            value: on,
+            onChanged: set,
+          ),
         );
         Widget size(String t, int v, int lo, int hi, ValueChanged<int> set) =>
             Padding(
@@ -59,82 +63,109 @@ class SettingsPage extends StatelessWidget {
                 ],
               ),
             );
-        return ListView(
+        return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            title('Colours'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  for (final id in s.order.take(shown))
-                    Expanded(
-                      child: ThemeTile(
-                        Palette.byId(s, id),
-                        on: s.theme == id,
-                        onTap: () => s.theme = id,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              title('Colours'),
+              Spot(
+                'colours',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      for (final id in s.order.take(shown))
+                        Expanded(
+                          child: ThemeTile(
+                            Palette.byId(s, id),
+                            on: s.theme == id,
+                            onTap: () => s.theme = id,
+                          ),
+                        ),
+                      Expanded(
+                        child: ThemeTile.more(
+                          on: !s.order.take(shown).contains(s.theme),
+                          onTap: () => go<void>(context, const ThemesPage()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              title('Font size'),
+              Spot(
+                'fonts',
+                child: Column(
+                  children: [
+                    const BoardPreview(),
+                    const SizedBox(height: 8),
+                    size(
+                      'Digits',
+                      s.digitSize,
+                      Settings.minDigit,
+                      Settings.maxDigit,
+                      (v) => s.digitSize = v,
+                    ),
+                    size(
+                      'Notes',
+                      s.noteSize,
+                      Settings.minNote,
+                      Settings.maxNote,
+                      (v) => s.noteSize = v,
+                    ),
+                  ],
+                ),
+              ),
+              title('Game'),
+              Spot(
+                'order',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            label: Text('Cell first'),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            label: Text('Number first'),
+                          ),
+                        ],
+                        selected: {s.digitFirst},
+                        onSelectionChanged: (v) => s.digitFirst = v.first,
                       ),
                     ),
-                  Expanded(
-                    child: ThemeTile.more(
-                      on: !s.order.take(shown).contains(s.theme),
-                      onTap: () => go<void>(context, const ThemesPage()),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        s.digitFirst
+                            ? 'Choose a number or Erase, then tap the cells to use it on.'
+                            : 'Choose a cell, then tap the number to put in it.',
+                        style: TextStyle(color: p.muted),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            title('Font size'),
-            const BoardPreview(),
-            const SizedBox(height: 8),
-            size(
-              'Digits',
-              s.digitSize,
-              Settings.minDigit,
-              Settings.maxDigit,
-              (v) => s.digitSize = v,
-            ),
-            size(
-              'Notes',
-              s.noteSize,
-              Settings.minNote,
-              Settings.maxNote,
-              (v) => s.noteSize = v,
-            ),
-            title('Game'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Cell first')),
-                  ButtonSegment(value: true, label: Text('Number first')),
-                ],
-                selected: {s.digitFirst},
-                onSelectionChanged: (v) => s.digitFirst = v.first,
+              toggle('Show timer', s.timer, (v) => s.timer = v),
+              toggle(
+                'Keep screen on',
+                s.awake,
+                (v) => s.awake = v,
+                'While playing',
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(
-                s.digitFirst
-                    ? 'Choose a number or Erase, then tap the cells to use it on.'
-                    : 'Choose a cell, then tap the number to put in it.',
-                style: TextStyle(color: p.muted),
-              ),
-            ),
-            toggle('Show timer', s.timer, (v) => s.timer = v),
-            toggle(
-              'Keep screen on',
-              s.awake,
-              (v) => s.awake = v,
-              'While playing',
-            ),
-            title('Feedback'),
-            toggle('Sound', s.sound, (v) => s.sound = v),
-            if (canVibrate)
-              toggle('Vibration', s.vibration, (v) => s.vibration = v),
-          ],
+              title('Feedback'),
+              toggle('Sound', s.sound, (v) => s.sound = v),
+              if (canVibrate)
+                toggle('Vibration', s.vibration, (v) => s.vibration = v),
+            ],
+          ),
         );
       },
     ),

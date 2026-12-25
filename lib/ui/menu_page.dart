@@ -12,6 +12,7 @@ import 'mini_board.dart';
 import 'palette.dart';
 import 'profile_page.dart';
 import 'settings_page.dart';
+import 'tutorial_page.dart';
 
 class MenuPage extends StatefulWidget {
   const MenuPage({super.key});
@@ -64,6 +65,12 @@ class _MenuPageState extends State<MenuPage> {
           style: TextStyle(color: muted.withValues(alpha: 0.7), fontSize: 12),
         ),
         const Spacer(),
+        IconButton(
+          onPressed: () => _open(const TutorialPage()),
+          tooltip: 'How to play',
+          iconSize: 32,
+          icon: const Icon(Icons.help_outline),
+        ),
         IconButton(
           onPressed: () => _open(const ProfilePage()),
           tooltip: 'Profile',

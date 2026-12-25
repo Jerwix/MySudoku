@@ -46,6 +46,9 @@ An open app downloads the new version in the background and uses it the next tim
 | `lib/game.dart` | rules, undo, and the 4-byte move format |
 | `lib/store.dart` | saved games, history, settings |
 | `lib/ui/palette.dart` | colour palettes |
+| `lib/ui/game_view.dart` | the game screen, shared by games and the tutorial |
+| `lib/ui/tutorial_page.dart` | How to play: the steps and their texts |
+| `lib/version.dart` | version shown in the menu; keep equal to `pubspec.yaml` |
 
 Puzzle IDs are positions in `puzzles.bin` and are used by saved games and history:
 only ever add puzzles at the end.
