@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bank.dart';
 import 'platform/platform.dart';
 import 'store.dart';
+import 'ui/common.dart';
 import 'ui/menu_page.dart';
 import 'ui/palette.dart';
 
@@ -36,6 +37,7 @@ class App extends StatelessWidget {
             debugShowCheckedModeBanner: false,
             color: p.background,
             theme: p.theme,
+            builder: (_, child) => Zoom(child: child!),
             home: const MenuPage(),
           ),
         ),

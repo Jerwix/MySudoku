@@ -2,6 +2,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -209,7 +210,8 @@ void main() {
       final grid = t.getRect(find.byType(Board));
       expect(grid.width, grid.height);
       expect(grid.center.dy, closeTo(size.height / 2, 1));
-      expect(grid.width, greaterThan(size.height < 400 ? 300 : 500));
+      // As large as the window allows.
+      expect(grid.width, greaterThan(min(size.height, size.width * 0.6) * 0.9));
       for (final f in [
         find.byTooltip('Settings'),
         find.text('Check'),
@@ -217,7 +219,7 @@ void main() {
       ]) {
         final r = t.getRect(f);
         expect(r.left, greaterThan(grid.right));
-        expect(r.right, lessThan(grid.right + 360));
+        expect(r.right, lessThan(grid.right + max(360, grid.width * 0.65)));
         expect(r.top >= 0 && r.bottom <= size.height, true);
       }
       await tap(t, find.byTooltip('Back to menu'));

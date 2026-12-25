@@ -95,7 +95,7 @@ class _MenuPageState extends State<MenuPage> {
                       children: [
                         Flexible(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 520),
+                            constraints: const BoxConstraints(maxWidth: 560),
                             child: const SelfSolvingBoard(),
                           ),
                         ),

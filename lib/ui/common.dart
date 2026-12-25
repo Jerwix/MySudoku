@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'palette.dart';
@@ -28,6 +30,37 @@ Future<T?> go<T>(BuildContext context, Widget page) =>
 bool isWide(BuildContext context) {
   final s = MediaQuery.sizeOf(context);
   return s.width >= 640 && s.width > s.height * 0.85;
+}
+
+/// Enlarges the whole app on screens with more room than it needs.
+class Zoom extends StatelessWidget {
+  const Zoom({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context), size = media.size;
+    final needs = isWide(context) ? const Size(968, 620) : const Size(480, 960);
+    final k = min(
+      size.width / needs.width,
+      size.height / needs.height,
+    ).clamp(1.0, 2.0);
+    return FittedBox(
+      child: SizedBox.fromSize(
+        size: size / k,
+        child: MediaQuery(
+          data: media.copyWith(
+            size: size / k,
+            devicePixelRatio: media.devicePixelRatio * k,
+            padding: media.padding / k,
+            viewPadding: media.viewPadding / k,
+            viewInsets: media.viewInsets / k,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 /// Keeps [child] the size of a phone in the middle of a larger screen.
