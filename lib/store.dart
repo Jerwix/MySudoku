@@ -216,6 +216,10 @@ class CustomTheme {
   final List<int> roles;
 }
 
+/// What lights up on the grid for the chosen digit: everything it covers, only
+/// the cells and notes that have it, or nothing.
+enum Highlight { full, limited, none }
+
 /// settings.bin: version u8 (2), theme id u8, flags u8, digit size u8, note
 /// size u8, number of themes u8, their ids in the player's order; then for
 /// each custom theme: id u8, 10 x RGB, name length u8, name in UTF-8.
@@ -327,7 +331,7 @@ class Settings extends ChangeNotifier {
   int _flags = _timer | _sound | _vibration | _awake;
 
   static const _digitFirst = 1, _timer = 2, _sound = 4, _vibration = 8;
-  static const _awake = 16;
+  static const _awake = 16, _highlight = 32; // two bits, 0 is full
 
   bool get digitFirst => _flags & _digitFirst != 0;
   bool get timer => _flags & _timer != 0;
@@ -339,6 +343,16 @@ class Settings extends ChangeNotifier {
   set sound(bool v) => _flag(_sound, v);
   set vibration(bool v) => _flag(_vibration, v);
   set awake(bool v) => _flag(_awake, v);
+
+  Highlight get highlight {
+    final v = _flags ~/ _highlight & 3;
+    return v < Highlight.values.length ? Highlight.values[v] : Highlight.full;
+  }
+
+  set highlight(Highlight v) {
+    _flags = _flags & ~(3 * _highlight) | v.index * _highlight;
+    save();
+  }
 
   void _flag(int f, bool v) {
     _flags = v ? _flags | f : _flags & ~f;

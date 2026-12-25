@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game.dart';
@@ -12,42 +13,47 @@ import 'palette.dart';
 import 'settings_page.dart';
 import 'spot.dart';
 
+/// Something the demo taps or lights up: a [Spot] by name, or a cell by number.
+typedef _Part = Object;
+
 class _Step {
   const _Step(
     this.spot,
     this.title,
     this.text, {
-    this.before,
-    this.then,
-    this.cells = false,
+    this.start = _none,
+    this.taps = _none,
+    this.also = _none,
     this.settings = false,
   });
 
-  /// The [Spot] that stays lit.
+  /// The [Spot] this is about.
   final String spot;
   final String title, text;
 
-  /// The state of the demo game, and what is then shown happening in it.
-  final void Function(_Demo)? before, then;
+  /// Taps already made when the step begins, and those the player then sees.
+  final List<_Part> Function(_Demo) start, taps;
 
-  /// Whether the cell the demo plays in is lit too.
-  final bool cells;
+  /// What else has to be seen.
+  final List<_Part> Function(_Demo) also;
 
   /// Whether this is about the Settings page.
   final bool settings;
+
+  static List<_Part> _none(_Demo _) => const [];
 }
 
 /// A game that is never saved, with some cells and digits to show things with.
 class _Demo {
   _Demo() : game = Game(store.bank.load(0)) {
-    // An empty cell with three candidates, high enough on the grid that the
-    // text above the buttons does not cover it on a phone.
+    // An empty cell with three candidates, near the top so that the text fits
+    // below it on a phone.
     var best = 1 << 20;
     for (var c = 0; c < 81; c++) {
       if (game.cells[c] != 0) continue;
       final can = [
         for (var d = 1; d <= 9; d++)
-          if (!_near(c).contains(d)) d,
+          if (_same(c, d).isEmpty) d,
       ];
       final far =
           (can.length - 3).abs() * 100 + (c ~/ 9 - 1).abs() + (c % 9 - 4).abs();
@@ -59,24 +65,54 @@ class _Demo {
     }
     right = game.puzzle.solution[cell];
     wrong = candidates.firstWhere((d) => d != right);
-    taken = _near(cell).first;
+    // The refused digit: the more in the way the better, but all near the top.
+    var most = -100;
+    for (var d = 1; d <= 9; d++) {
+      final found = _same(cell, d);
+      if (found.isEmpty) continue;
+      final score = found.length - 10 * (found.last ~/ 9);
+      if (score > most) {
+        most = score;
+        taken = d;
+        clash = found;
+      }
+    }
   }
 
-  Set<int> _near(int c) => {
+  /// The cells that see [c] and hold [d], from the top.
+  List<int> _same(int c, int d) => [
     for (var k = 0; k < 20; k++)
-      if (game.cells[peers[c * 20 + k]] != 0) game.cells[peers[c * 20 + k]],
-  };
+      if (game.cells[peers[c * 20 + k]] == d) peers[c * 20 + k],
+  ];
 
   final Game game;
+
+  /// An empty cell, its digit, and one that fits for now but is wrong.
   late int cell;
-  late final int right, wrong, taken;
+  late final int right, wrong;
   late List<int> candidates;
 
-  void select() => game.tapCell(cell);
-  void put(int d) => game.tapDigit(d);
-  void write() {
-    game.toggleMarker();
-    candidates.forEach(put);
+  /// A digit that cannot go in [cell], and the cells that forbid it.
+  late int taken;
+  late List<int> clash;
+
+  void tap(_Part part) {
+    switch (part) {
+      case final int cell:
+        game.tapCell(cell);
+      case 'marker':
+        game.toggleMarker();
+      case 'markAll':
+        game.markAll();
+      case 'undo':
+        game.undo();
+      case 'erase':
+        game.erase();
+      case 'check':
+        game.check();
+      case final String digit:
+        game.tapDigit(int.parse(digit.substring(5)));
+    }
   }
 }
 
@@ -91,27 +127,26 @@ final _steps = [
   _Step(
     'digits',
     'Digits',
-    'Tap an empty cell to select it, then tap a digit to put it in. '
-        'The small number shows how many of that digit are still missing.',
-    before: (d) => d.select(),
-    then: (d) => d.put(d.right),
-    cells: true,
+    'Tap an empty cell, then the digit for it. This can be changed in the '
+        'settings. The small number shows how many of that digit are still '
+        'missing.',
+    taps: (d) => [d.cell, 'digit${d.right}'],
   ),
   _Step(
     'grid',
     'Highlighting',
     'Tap a digit on the grid to light up all the others like it, with every '
         'row, column and box they cover. That digit can only go in a cell '
-        'left uncoloured.',
-    then: (d) => d.game.tapCell(d.game.cells.indexOf(d.taken)),
+        'left uncoloured. This can be changed in the settings.',
+    taps: (d) => [d.clash.first],
   ),
   _Step(
-    'grid',
+    'digits',
     'Not allowed',
     'A digit that is already in the same row, column or box cannot be put '
         'in. The ones in the way flash red.',
-    before: (d) => d.select(),
-    then: (d) => d.put(d.taken),
+    taps: (d) => [d.cell, 'digit${d.taken}'],
+    also: (d) => d.clash,
   ),
   _Step(
     'marker',
@@ -119,38 +154,39 @@ final _steps = [
     'When it is On, digits go in as small notes: what a cell could still be. '
         'Use it when you are not sure yet. Tap it again to turn it Off and '
         'put in real digits.',
-    before: (d) => d.select(),
-    then: (d) => d.write(),
-    cells: true,
+    start: (d) => [d.cell],
+    taps: (d) => ['marker', for (final c in d.candidates) 'digit$c'],
+    also: (d) => [d.cell],
   ),
   _Step(
     'markAll',
     'Mark all',
     'Writes every possible note in every empty cell, so you do not have to. '
         'It replaces your own notes; Undo brings them back.',
-    then: (d) => d.game.markAll(),
+    taps: (d) => ['markAll'],
   ),
   _Step(
     'undo',
     'Undo',
     'Takes back your last move. Tap it again to go further back, all the way '
         'to the start, even in a game you continue another day.',
-    before: (d) => d
-      ..select()
-      ..put(d.right),
-    then: (d) => d.game.undo(),
-    cells: true,
+    start: (d) => [d.cell, 'digit${d.right}'],
+    taps: (d) => ['undo'],
+    also: (d) => [d.cell],
   ),
   _Step(
     'erase',
     'Erase',
-    'Clears the digit or the notes in the selected cell.',
-    before: (d) => d
-      ..select()
-      ..write()
-      ..game.toggleMarker(),
-    then: (d) => d.game.erase(),
-    cells: true,
+    'Clears the digit or the notes in the selected cell. With Number first, '
+        'turn it on, then tap the cells to clear.',
+    start: (d) => [
+      d.cell,
+      'marker',
+      for (final c in d.candidates) 'digit$c',
+      'marker',
+    ],
+    taps: (d) => ['erase'],
+    also: (d) => [d.cell],
   ),
   _Step(
     'check',
@@ -158,18 +194,15 @@ final _steps = [
     'Mistakes are never shown on their own. Check marks the wrong digits in '
         'red until your next tap. Your profile shows how many puzzles you '
         'solved without it.',
-    before: (d) => d
-      ..select()
-      ..put(d.wrong),
-    then: (d) => d.game.check(),
-    cells: true,
+    start: (d) => [d.cell, 'digit${d.wrong}'],
+    taps: (d) => ['check'],
+    also: (d) => [d.cell],
   ),
-  _Step(
+  const _Step(
     'timer',
     'Timer',
     'How long you have played. It stops while you are in Settings or away '
         'from the game.',
-    before: (d) => d.game.resume(),
   ),
   const _Step(
     'back',
@@ -202,6 +235,14 @@ final _steps = [
     'Cell first: select a cell, then the digit for it. Number first: choose '
         'a digit, then tap every cell it goes in, which is faster when you '
         'fill in many of the same. Erase then works like a digit too.',
+    settings: true,
+  ),
+  const _Step(
+    'highlight',
+    'Highlight',
+    'What lights up for the chosen digit. Full: the digit and every row, '
+        'column and box it covers. Limited: only the cells that have it. '
+        'None: nothing.',
     settings: true,
   ),
   const _Step(
@@ -246,9 +287,13 @@ class _TutorialPageState extends State<TutorialPage> {
   late _Demo _demo;
   Timer? _timer;
 
-  /// Where the lit parts are: the button and, for some steps, a cell.
-  Rect? _spot, _cell;
+  /// Where the parts are that this step is about, the main one first.
+  Map<_Part, Rect> _lit = const {};
   bool _looking = false;
+
+  /// The part being tapped, and how many taps there were so far.
+  _Part? _tapped;
+  int _taps = 0;
 
   _Step get _step => _steps[_at];
 
@@ -272,16 +317,29 @@ class _TutorialPageState extends State<TutorialPage> {
     });
   }
 
-  /// Shows the step happening, over and over.
+  /// Shows the step happening, one tap at a time, over and over.
   void _play() {
     _timer?.cancel();
+    _tapped = null;
     _demo = _Demo();
-    _step.before?.call(_demo);
-    final then = _step.then;
-    if (then == null) return;
-    _timer = Timer(const Duration(milliseconds: 1100), () {
-      then(_demo);
-      _timer = Timer(const Duration(milliseconds: 2600), () => setState(_play));
+    _step.start(_demo).forEach(_demo.tap);
+    if (_step.spot == 'timer') _demo.game.resume();
+    final taps = _step.taps(_demo);
+    if (taps.isNotEmpty) _after(900, () => _tap(taps, 0));
+  }
+
+  void _after(int ms, VoidCallback then) =>
+      _timer = Timer(Duration(milliseconds: ms), then);
+
+  void _tap(List<_Part> taps, int i) {
+    if (i == taps.length) return _after(2400, () => setState(_play));
+    setState(() {
+      _tapped = taps[i];
+      _taps++;
+    });
+    _after(_Finger.down, () {
+      _demo.tap(taps[i]);
+      _after(750, () => _tap(taps, i + 1));
     });
   }
 
@@ -305,23 +363,24 @@ class _TutorialPageState extends State<TutorialPage> {
       return box.localToGlobal(Offset.zero, ancestor: stack) & box.size;
     }
 
-    final spot = place(target).inflate(4).intersect(Offset.zero & stack.size);
-    Rect? cell;
-    if (_step.cells) {
-      final grid = place(_keys['grid']!.currentContext!), c = grid.width / 9;
-      cell = Rect.fromLTWH(
-        grid.left + _demo.cell % 9 * c,
-        grid.top + _demo.cell ~/ 9 * c,
-        c,
-        c,
-      ).inflate(3);
+    final lit = <_Part, Rect>{
+      _step.spot: place(target).inflate(4).intersect(Offset.zero & stack.size),
+    };
+    for (final part in {..._step.taps(_demo), ..._step.also(_demo)}) {
+      if (part == _step.spot) continue;
+      if (part is String) {
+        lit[part] = place(_keys[part]!.currentContext!);
+      } else if (part is int) {
+        final grid = place(_keys['grid']!.currentContext!), c = grid.width / 9;
+        lit[part] = Rect.fromLTWH(
+          grid.left + part % 9 * c,
+          grid.top + part ~/ 9 * c,
+          c,
+          c,
+        ).inflate(2);
+      }
     }
-    if (spot != _spot || cell != _cell) {
-      setState(() {
-        _spot = spot;
-        _cell = cell;
-      });
-    }
+    if (!mapEquals(lit, _lit)) setState(() => _lit = lit);
     if (_step.settings) _look();
   }
 
@@ -329,7 +388,8 @@ class _TutorialPageState extends State<TutorialPage> {
   Widget build(BuildContext context) {
     MediaQuery.sizeOf(context); // look again when the window changes
     _look();
-    final p = Palette.of(context), spot = _spot;
+    final p = Palette.of(context), spot = _lit[_step.spot];
+    final finger = _lit[_tapped];
     return Stack(
       key: _stack,
       children: [
@@ -358,16 +418,23 @@ class _TutorialPageState extends State<TutorialPage> {
               tween: RectTween(end: spot),
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeInOut,
-              builder: (context, rect, _) =>
-                  CustomPaint(painter: _Dim([rect!, ?_cell], p.accent)),
+              builder: (context, rect, _) => CustomPaint(
+                painter: _Dim([rect!, ..._lit.values.skip(1)], p.accent),
+              ),
             ),
           ),
+          if (finger != null)
+            Positioned.fromRect(
+              rect: Rect.fromCircle(center: finger.center, radius: 40),
+              child: _Finger(key: ValueKey(_taps), p.selected),
+            ),
           Positioned.fill(
             child: SafeArea(
               child: CustomSingleChildLayout(
-                delegate: _Beside(
-                  spot.shift(-MediaQuery.paddingOf(context).topLeft),
-                ),
+                delegate: _Beside([
+                  for (final r in _lit.values)
+                    r.shift(-MediaQuery.paddingOf(context).topLeft),
+                ]),
                 child: _bubble(p),
               ),
             ),
@@ -444,6 +511,39 @@ class _TutorialPageState extends State<TutorialPage> {
   );
 }
 
+/// A tap: a ring closes in, then spreads out and fades.
+class _Finger extends StatelessWidget {
+  const _Finger(this.color, {super.key});
+  final Color color;
+
+  /// How long until it touches, in ms.
+  static const down = 450;
+  static const _all = 800;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+    tween: Tween(begin: 0.0, end: 1.0),
+    duration: const Duration(milliseconds: _all),
+    builder: (context, t, _) {
+      const touch = down / _all;
+      final before = t < touch;
+      final k = before ? t / touch : (t - touch) / (1 - touch);
+      final alpha = before ? k : 1 - k;
+      return Center(
+        child: Container(
+          width: before ? 72 - 40 * k : 32 + 40 * k,
+          height: before ? 72 - 40 * k : 32 + 40 * k,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color.withValues(alpha: 0.35 * alpha),
+            border: Border.all(color: color.withValues(alpha: alpha), width: 3),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// Darkens everything but the [lit] parts.
 class _Dim extends CustomPainter {
   _Dim(this.lit, this.line);
@@ -452,36 +552,34 @@ class _Dim extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final holes = Path();
-    for (final r in lit) {
-      holes.addRRect(RRect.fromRectAndRadius(r, const Radius.circular(10)));
-    }
+    RRect round(Rect r) => RRect.fromRectAndRadius(r, const Radius.circular(8));
+    final clear = Paint()..blendMode = BlendMode.clear;
     canvas
-      ..drawPath(
-        // Even-odd: a part inside two outlines is left out.
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(Offset.zero & size)
-          ..addPath(holes, Offset.zero),
-        Paint()..color = const Color(0xB8000000),
-      )
-      ..drawPath(
-        holes,
-        Paint()
-          ..color = line
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
-      );
+      ..saveLayer(Offset.zero & size, Paint())
+      ..drawColor(const Color(0xB8000000), BlendMode.src);
+    for (final r in lit) {
+      canvas.drawRRect(round(r), clear);
+    }
+    canvas.restore();
+    final edge = Paint()
+      ..color = line
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (final r in lit) {
+      final inside = lit.first != r && lit.first.contains(r.center);
+      if (!inside) canvas.drawRRect(round(r), edge);
+    }
   }
 
   @override
   bool shouldRepaint(_Dim old) => true;
 }
 
-/// Puts the text next to [spot]: below it, above it, or beside it.
+/// Puts the text where it covers as little as possible of the [lit] parts,
+/// and as close to the first of them as it can.
 class _Beside extends SingleChildLayoutDelegate {
-  _Beside(this.spot);
-  final Rect spot;
+  _Beside(this.lit);
+  final List<Rect> lit;
   static const _gap = 12.0;
 
   @override
@@ -490,20 +588,37 @@ class _Beside extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size child) {
-    double fit(double at, double child, double size) =>
-        max(_gap, min(at, size - child - _gap));
-    final x = fit(spot.center.dx - child.width / 2, child.width, size.width);
-    final y = fit(spot.center.dy - child.height / 2, child.height, size.height);
-    final needsY = child.height + 2 * _gap, needsX = child.width + 2 * _gap;
-    if (size.height - spot.bottom >= needsY) {
-      return Offset(x, spot.bottom + _gap);
+    final w = child.width, h = child.height, main = lit.first;
+    final xs = [main.center.dx - w / 2];
+    final ys = [main.center.dy - h / 2];
+    for (final r in lit) {
+      xs.addAll([r.left - _gap - w, r.right + _gap]);
+      ys.addAll([r.top - _gap - h, r.bottom + _gap]);
     }
-    if (spot.top >= needsY) return Offset(x, spot.top - _gap - child.height);
-    if (size.width - spot.right >= needsX) return Offset(spot.right + _gap, y);
-    if (spot.left >= needsX) return Offset(spot.left - _gap - child.width, y);
-    return Offset(x, size.height - child.height - _gap);
+    double inside(double at, double child, double size) =>
+        max(_gap, min(at, size - child - _gap));
+    var best = Offset.zero, least = double.infinity;
+    for (final x in xs) {
+      for (final y in ys) {
+        final at = Offset(inside(x, w, size.width), inside(y, h, size.height));
+        final box = (at & child).inflate(4);
+        var cost = (box.center - main.center).distance;
+        for (final r in lit) {
+          final over = box.intersect(r);
+          if (over.width > 0 && over.height > 0) {
+            // Covering all of a small part is worse than some of a large one.
+            cost += 1000 + 9000 * over.width * over.height / r.width / r.height;
+          }
+        }
+        if (cost < least) {
+          least = cost;
+          best = at;
+        }
+      }
+    }
+    return best;
   }
 
   @override
-  bool shouldRelayout(_Beside old) => spot != old.spot;
+  bool shouldRelayout(_Beside old) => !listEquals(lit, old.lit);
 }

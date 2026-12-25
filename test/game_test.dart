@@ -382,8 +382,14 @@ void main() {
     Store(bank, openFiles()).settings
       ..theme = 2
       ..noteSize = 70
+      ..highlight = Highlight.none
+      ..highlight = Highlight.limited
       ..sound = false;
     final s = Store(bank, openFiles()).settings;
     expect((s.theme, s.noteSize, s.sound, s.timer), (2, 70, false, true));
+    expect((s.highlight, s.awake), (Highlight.limited, true));
+    // Files from before this setting have zeros here.
+    save([2, 0, 31, 66, 84, 0]);
+    expect(Settings(openFiles()).highlight, Highlight.full);
   });
 }

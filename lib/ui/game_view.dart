@@ -18,6 +18,7 @@ class GameView extends StatelessWidget {
     super.key,
     required this.game,
     required this.timer,
+    this.highlight = Highlight.full,
     required this.onBack,
     required this.onSettings,
     required this.onCheck,
@@ -25,6 +26,7 @@ class GameView extends StatelessWidget {
   });
   final Game game;
   final bool timer;
+  final Highlight highlight;
   final VoidCallback onBack, onSettings, onCheck;
 
   /// Called with the result of every tap.
@@ -160,6 +162,7 @@ class GameView extends StatelessWidget {
         game: game,
         digitSize: store.settings.digitSize,
         noteSize: store.settings.noteSize,
+        highlight: highlight,
         onTap: (i) {
           if (!game.solved) onDone(game.tapCell(i));
         },
@@ -209,13 +212,16 @@ class GameView extends StatelessWidget {
     ),
   );
 
-  Widget _digit(int d, {bool large = false}) => _Digit(
-    d,
-    key: ValueKey(d),
-    left: 9 - game.counts[d],
-    on: game.digit == d,
-    onTap: () => onDone(game.tapDigit(d)),
-    large: large,
+  Widget _digit(int d, {bool large = false}) => Spot(
+    'digit$d',
+    child: _Digit(
+      d,
+      key: ValueKey(d),
+      left: 9 - game.counts[d],
+      on: game.digit == d,
+      onTap: () => onDone(game.tapDigit(d)),
+      large: large,
+    ),
   );
 }
 

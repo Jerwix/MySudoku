@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -195,6 +196,53 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('highlight: full, limited or none', (t) async {
+    await start(t);
+    await tap(t, find.text('Play'));
+    await tap(t, find.text('Easy'));
+    final board = find.byType(Board), game = t.widget<Board>(board).game;
+    final digit = game.cells.firstWhere((d) => d != 0);
+    await tapCell(t, game.cells.indexOf(digit));
+    expect(game.digit, digit);
+
+    // How many cells have each fill, read from the painted corners.
+    Future<(int, int)> lit() async {
+      final box = t.renderObject<RenderRepaintBoundary>(
+        find.descendant(of: board, matching: find.byType(RepaintBoundary)).last,
+      );
+      final data = await t.runAsync(() async {
+        final image = await box.toImage();
+        return (image.width, (await image.toByteData())!);
+      });
+      final (w, bytes) = data!;
+      final p = Palette.of(t.element(board));
+      var same = 0, seen = 0;
+      for (var i = 0; i < 81; i++) {
+        final x = ((i % 9 + 0.1) * w / 9).round();
+        final y = ((i ~/ 9 + 0.1) * w / 9).round();
+        final rgb = bytes.getUint32((y * w + x) * 4) >> 8;
+        if (rgb == p.same.toARGB32() & 0xFFFFFF) same++;
+        if (rgb == p.seen.toARGB32() & 0xFFFFFF) seen++;
+      }
+      return (same, seen);
+    }
+
+    final many = game.cells.where((d) => d == digit).length;
+    final (same, seen) = await lit();
+    expect(same, many);
+    expect(seen, greaterThan(many * 8));
+    for (final (name, expected) in [('Limited', (many, 0)), ('None', (0, 0))]) {
+      await tap(t, find.byTooltip('Settings'));
+      await t.ensureVisible(find.text(name));
+      await tap(t, find.text(name));
+      await t.pageBack();
+      await settle(t);
+      expect(await lit(), expected, reason: name);
+      expect(game.digit, digit); // still chosen
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('wide screens put the controls beside the grid', (t) async {
     await start(t);
     t.view.devicePixelRatio = 1;
@@ -279,7 +327,19 @@ void main() {
           false,
           reason: '$size, step ${seen.length}',
         );
-        await t.pump(const Duration(seconds: 3)); // the demo plays
+        // The demo plays; what it shows has to happen.
+        Game demo() => t.widget<Board>(find.byType(Board)).game;
+        bool shown() => switch (seen.length) {
+          2 => demo().canUndo,
+          4 => demo().clash.isNotEmpty && !demo().canUndo,
+          5 => demo().marker && demo().notes.any((n) => n != 0),
+          9 => demo().showErrors,
+          _ => true,
+        };
+        for (var i = 0; i < 60 && !shown(); i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        expect(shown(), true, reason: 'step ${seen.length}');
         if (find.text('Done').evaluate().isNotEmpty) break;
         await tap(t, find.text('Next'));
       }
@@ -290,13 +350,13 @@ void main() {
       return seen.length;
     }
 
-    expect(await walk(const Size(360, 780)), 19);
+    expect(await walk(const Size(360, 780)), 20);
     t.view
       ..physicalSize = const Size(968, 620)
       ..devicePixelRatio = 1
       ..padding = FakeViewPadding.zero;
     await settle(t);
-    expect(await walk(const Size(968, 620)), 19);
+    expect(await walk(const Size(968, 620)), 20);
 
     await tap(t, find.byTooltip('How to play'));
     await tap(t, find.text('Quit tutorial'));

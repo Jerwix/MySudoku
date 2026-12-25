@@ -42,6 +42,36 @@ class SettingsPage extends StatelessWidget {
             onChanged: set,
           ),
         );
+        Widget choice<T>(
+          String spot,
+          Map<T, String> names,
+          T on,
+          ValueChanged<T> set,
+          String about,
+        ) => Spot(
+          spot,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SegmentedButton<T>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final e in names.entries)
+                      ButtonSegment(value: e.key, label: Text(e.value)),
+                  ],
+                  selected: {on},
+                  onSelectionChanged: (v) => set(v.first),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(about, style: TextStyle(color: p.muted)),
+              ),
+            ],
+          ),
+        );
         Widget size(String t, int v, int lo, int hi, ValueChanged<int> set) =>
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -118,41 +148,37 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               title('Game'),
-              Spot(
+              choice(
                 'order',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                            value: false,
-                            label: Text('Cell first'),
-                          ),
-                          ButtonSegment(
-                            value: true,
-                            label: Text('Number first'),
-                          ),
-                        ],
-                        selected: {s.digitFirst},
-                        onSelectionChanged: (v) => s.digitFirst = v.first,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Text(
-                        s.digitFirst
-                            ? 'Choose a number or Erase, then tap the cells to use it on.'
-                            : 'Choose a cell, then tap the number to put in it.',
-                        style: TextStyle(color: p.muted),
-                      ),
-                    ),
-                  ],
-                ),
+                const {false: 'Cell first', true: 'Number first'},
+                s.digitFirst,
+                (v) => s.digitFirst = v,
+                s.digitFirst
+                    ? 'Choose a number or Erase, then tap the cells to use it on.'
+                    : 'Choose a cell, then tap the number to put in it.',
               ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 20, 16, 8),
+                child: Text('Highlight', style: TextStyle(fontSize: 16)),
+              ),
+              choice(
+                'highlight',
+                const {
+                  Highlight.none: 'None',
+                  Highlight.limited: 'Limited',
+                  Highlight.full: 'Full',
+                },
+                s.highlight,
+                (v) => s.highlight = v,
+                switch (s.highlight) {
+                  Highlight.none => 'The chosen number does not light up.',
+                  Highlight.limited =>
+                    'Lights up the cells that have the chosen number.',
+                  Highlight.full =>
+                    'Also lights up the rows, columns and boxes it covers.',
+                },
+              ),
+              const SizedBox(height: 8),
               toggle('Show timer', s.timer, (v) => s.timer = v),
               toggle(
                 'Keep screen on',

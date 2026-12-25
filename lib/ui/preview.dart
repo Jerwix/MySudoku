@@ -65,6 +65,9 @@ class _BoardPreviewState extends State<BoardPreview> {
               game: _game,
               digitSize: store.settings.digitSize,
               noteSize: store.settings.noteSize,
+              highlight: widget.everyColour
+                  ? Highlight.full
+                  : store.settings.highlight,
             ),
           ),
         ),

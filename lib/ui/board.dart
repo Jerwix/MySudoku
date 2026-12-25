@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../game.dart';
+import '../store.dart';
 import 'palette.dart';
 
 /// The whole grid as one painter: no widget per cell, and a move repaints
@@ -11,10 +12,12 @@ class Board extends StatefulWidget {
     required this.game,
     required this.digitSize,
     required this.noteSize,
+    this.highlight = Highlight.full,
     this.onTap,
   });
   final Game game;
   final int digitSize, noteSize;
+  final Highlight highlight;
   final void Function(int cell)? onTap;
 
   @override
@@ -59,7 +62,12 @@ class _BoardState extends State<Board> {
             child: RepaintBoundary(
               child: CustomPaint(
                 size: Size.square(cell * 9),
-                painter: _BoardPainter(widget.game, _glyphs!, dpr),
+                painter: _BoardPainter(
+                  widget.game,
+                  _glyphs!,
+                  dpr,
+                  widget.highlight,
+                ),
               ),
             ),
           ),
@@ -122,20 +130,23 @@ class _Glyphs {
 }
 
 class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.game, this.glyphs, this.dpr) : super(repaint: game);
+  _BoardPainter(this.game, this.glyphs, this.dpr, this.highlight)
+    : super(repaint: game);
   final Game game;
   final _Glyphs glyphs;
   final double dpr;
+  final Highlight highlight;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = glyphs.palette, c = glyphs.cell, d = game.digit;
+    final p = glyphs.palette, c = glyphs.cell;
+    final d = highlight == Highlight.none ? 0 : game.digit;
     final cells = game.cells, notes = game.notes;
     final fill = Paint()..color = p.surface;
     canvas.drawRect(Offset.zero & size, fill);
 
     var rows = 0, cols = 0, boxes = 0;
-    if (d != 0) {
+    if (d != 0 && highlight == Highlight.full) {
       for (var i = 0; i < 81; i++) {
         if (cells[i] != d) continue;
         rows |= 1 << i ~/ 9;
@@ -228,5 +239,8 @@ class _BoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BoardPainter old) =>
-      game != old.game || !identical(glyphs, old.glyphs) || dpr != old.dpr;
+      game != old.game ||
+      !identical(glyphs, old.glyphs) ||
+      dpr != old.dpr ||
+      highlight != old.highlight;
 }

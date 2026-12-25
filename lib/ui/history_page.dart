@@ -121,6 +121,7 @@ class _SolvedPageState extends State<SolvedPage> {
               game: _game,
               digitSize: store.settings.digitSize,
               noteSize: store.settings.noteSize,
+              highlight: store.settings.highlight,
               onTap: _game.tapCell,
             ),
           ),

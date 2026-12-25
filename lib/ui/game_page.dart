@@ -192,6 +192,7 @@ class _GamePageState extends State<GamePage> {
     child: GameView(
       game: game,
       timer: store.settings.timer,
+      highlight: store.settings.highlight,
       onBack: _back,
       onSettings: _settings,
       onCheck: _check,
