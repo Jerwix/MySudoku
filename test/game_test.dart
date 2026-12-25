@@ -390,6 +390,10 @@ void main() {
     expect((s.highlight, s.awake), (Highlight.limited, true));
     // Files from before this setting have zeros here.
     save([2, 0, 31, 66, 84, 0]);
-    expect(Settings(openFiles()).highlight, Highlight.full);
+    final old = Settings(openFiles());
+    expect((old.highlight, old.menuMoves), (Highlight.full, true));
+    old.menuMoves = false;
+    final now = Settings(openFiles());
+    expect((now.highlight, now.menuMoves), (Highlight.full, false));
   });
 }

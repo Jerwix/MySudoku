@@ -271,6 +271,13 @@ final _steps = [
       'A light vibration when you tap.',
       settings: true,
     ),
+  const _Step(
+    'Menu animation',
+    'Menu animation',
+    'The grid that solves itself and the digits that drift behind the menu. '
+        'Turn it off for a still menu.',
+    settings: true,
+  ),
 ];
 
 class TutorialPage extends StatefulWidget {

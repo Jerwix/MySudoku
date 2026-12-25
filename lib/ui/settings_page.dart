@@ -190,6 +190,8 @@ class SettingsPage extends StatelessWidget {
               toggle('Sound', s.sound, (v) => s.sound = v),
               if (canVibrate)
                 toggle('Vibration', s.vibration, (v) => s.vibration = v),
+              title('Menu'),
+              toggle('Menu animation', s.menuMoves, (v) => s.menuMoves = v),
             ],
           ),
         );

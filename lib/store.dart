@@ -332,17 +332,20 @@ class Settings extends ChangeNotifier {
 
   static const _digitFirst = 1, _timer = 2, _sound = 4, _vibration = 8;
   static const _awake = 16, _highlight = 32; // two bits, 0 is full
+  static const _still = 128; // set when off, as older files have 0 here
 
   bool get digitFirst => _flags & _digitFirst != 0;
   bool get timer => _flags & _timer != 0;
   bool get sound => _flags & _sound != 0;
   bool get vibration => _flags & _vibration != 0;
   bool get awake => _flags & _awake != 0;
+  bool get menuMoves => _flags & _still == 0;
   set digitFirst(bool v) => _flag(_digitFirst, v);
   set timer(bool v) => _flag(_timer, v);
   set sound(bool v) => _flag(_sound, v);
   set vibration(bool v) => _flag(_vibration, v);
   set awake(bool v) => _flag(_awake, v);
+  set menuMoves(bool v) => _flag(_still, !v);
 
   Highlight get highlight {
     final v = _flags ~/ _highlight & 3;

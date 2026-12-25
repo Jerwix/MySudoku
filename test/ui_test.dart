@@ -291,6 +291,62 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the menu moves unless the player turns it off', (t) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await start(t);
+    Game game() => t
+        .widget<Board>(
+          find.descendant(
+            of: find.byType(SelfSolvingBoard),
+            matching: find.byType(Board),
+          ),
+        )
+        .game;
+    double seen() => t
+        .widget<FadeTransition>(
+          find.descendant(
+            of: find.byType(SelfSolvingBoard),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .opacity
+        .value;
+    // It solves the grid, fades out at the usual speed, and starts another.
+    final first = game(), filled = first.filled;
+    await t.pump(const Duration(seconds: 1));
+    expect(first.filled, greaterThan(filled));
+    for (var i = 0; i < 200 && seen() == 0.8; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(first.solved, true);
+    await t.pump(const Duration(milliseconds: 200));
+    expect(seen(), inExclusiveRange(0, 0.8));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(identical(game(), first), false);
+    expect(seen(), 0.8);
+
+    Future<void> turn() async {
+      await tap(t, find.text('Settings'));
+      await t.ensureVisible(find.text('Menu animation'));
+      await tap(t, find.text('Menu animation'));
+      await t.pageBack();
+      await settle(t);
+    }
+
+    await turn();
+    final still = game().filled;
+    await t.pump(const Duration(seconds: 2));
+    expect(game().filled, still);
+    await turn();
+    await t.pump(const Duration(seconds: 1));
+    expect(game().filled, greaterThan(still));
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('wide screens put the controls beside the grid', (t) async {
     await start(t);
     t.view.devicePixelRatio = 1;
@@ -398,13 +454,13 @@ void main() {
       return seen.length;
     }
 
-    expect(await walk(const Size(360, 780)), 20);
+    expect(await walk(const Size(360, 780)), 21);
     t.view
       ..physicalSize = const Size(968, 620)
       ..devicePixelRatio = 1
       ..padding = FakeViewPadding.zero;
     await settle(t);
-    expect(await walk(const Size(968, 620)), 20);
+    expect(await walk(const Size(968, 620)), 21);
 
     await tap(t, find.byTooltip('How to play'));
     await tap(t, find.text('Quit tutorial'));

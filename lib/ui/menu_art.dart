@@ -10,7 +10,8 @@ import 'board.dart';
 import 'palette.dart';
 
 /// Calls [tick] every [period], but only while the menu can be seen: not in
-/// the background and not under another page.
+/// the background and not under another page. The player's setting decides, not
+/// the system's: on Windows, animations are often off for other reasons.
 mixin _Ticks<T extends StatefulWidget> on State<T> {
   Duration get period;
   void tick();
@@ -22,18 +23,21 @@ mixin _Ticks<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
+    store.settings.addListener(_changed);
     _lifecycle = AppLifecycleListener(
       onHide: () => _update(false),
       onShow: () => _update(true),
     );
   }
 
+  void _changed() => _update(_shown);
+
   void _update(bool shown) {
     _shown = shown;
     final run =
         shown &&
         TickerMode.valuesOf(context).enabled &&
-        !MediaQuery.disableAnimationsOf(context);
+        store.settings.menuMoves;
     if (run == (_timer != null)) return;
     _timer?.cancel();
     _timer = run ? Timer.periodic(period, (_) => tick()) : null;
@@ -48,6 +52,7 @@ mixin _Ticks<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     _timer?.cancel();
+    store.settings.removeListener(_changed);
     _lifecycle.dispose();
     super.dispose();
   }
@@ -61,10 +66,16 @@ class SelfSolvingBoard extends StatefulWidget {
   State<SelfSolvingBoard> createState() => _SelfSolvingBoardState();
 }
 
-class _SelfSolvingBoardState extends State<SelfSolvingBoard> with _Ticks {
+class _SelfSolvingBoardState extends State<SelfSolvingBoard>
+    with SingleTickerProviderStateMixin, _Ticks {
   final _random = Random();
   late Game _game = _next();
-  bool _visible = true;
+  late final _fade = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: 700),
+    animationBehavior: AnimationBehavior.preserve,
+  )..addStatusListener(_faded);
 
   /// Ticks the finished grid stays before it fades.
   static const _hold = 6;
@@ -77,9 +88,9 @@ class _SelfSolvingBoardState extends State<SelfSolvingBoard> with _Ticks {
 
   @override
   void tick() {
-    if (!_visible) return;
+    if (_fade.status == AnimationStatus.reverse) return;
     if (_game.solved) {
-      if (++_held == _hold) setState(() => _visible = false);
+      if (++_held == _hold) _fade.reverse();
       return;
     }
     var c = _random.nextInt(81);
@@ -93,30 +104,30 @@ class _SelfSolvingBoardState extends State<SelfSolvingBoard> with _Ticks {
       ..cell = -1;
   }
 
-  void _fadeEnded() {
-    if (_visible) return;
+  void _faded(AnimationStatus status) {
+    if (status != AnimationStatus.dismissed) return;
     final old = _game;
     setState(() {
       _game = _next();
       _held = 0;
-      _visible = true;
     });
+    _fade.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   @override
   void dispose() {
+    _fade.dispose();
     _game.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: AnimatedOpacity(
-      opacity: _visible ? 0.8 : 0,
-      duration: const Duration(milliseconds: 700),
-      curve: Curves.easeInOut,
-      onEnd: _fadeEnded,
+    child: FadeTransition(
+      opacity: _fade.drive(
+        Tween(begin: 0.0, end: 0.8).chain(CurveTween(curve: Curves.easeInOut)),
+      ),
       child: Board(game: _game, digitSize: 62, noteSize: 80),
     ),
   );
