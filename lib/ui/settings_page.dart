@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../platform/platform.dart';
 import '../store.dart';
 import 'common.dart';
 import 'palette.dart';
@@ -117,7 +118,7 @@ class SettingsPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 s.digitFirst
-                    ? 'Choose a number, then tap the cells to put it in.'
+                    ? 'Choose a number or Erase, then tap the cells to use it on.'
                     : 'Choose a cell, then tap the number to put in it.',
                 style: TextStyle(color: p.muted),
               ),
@@ -131,7 +132,8 @@ class SettingsPage extends StatelessWidget {
             ),
             title('Feedback'),
             toggle('Sound', s.sound, (v) => s.sound = v),
-            toggle('Vibration', s.vibration, (v) => s.vibration = v),
+            if (canVibrate)
+              toggle('Vibration', s.vibration, (v) => s.vibration = v),
           ],
         );
       },

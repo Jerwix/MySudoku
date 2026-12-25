@@ -1,3 +1,6 @@
+@TestOn('vm')
+library;
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -6,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sudoku/bank.dart';
 import 'package:sudoku/game.dart';
 import 'package:sudoku/main.dart';
+import 'package:sudoku/platform/platform_io.dart';
 import 'package:sudoku/store.dart';
 import 'package:sudoku/ui/board.dart';
 import 'package:sudoku/ui/menu_art.dart';
@@ -17,7 +21,7 @@ void main() {
   late Directory dir;
   setUp(() {
     dir = Directory.systemTemp.createTempSync('sudoku');
-    store = Store(bank, dir.path);
+    store = Store(bank, IoFiles(dir.path));
   });
   tearDown(() => dir.deleteSync(recursive: true));
 

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <title>MySudoku</title>
+  <meta name="description" content="40,000 sudoku puzzles, no ads, works offline.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F3F5F9">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MySudoku">
+  <link rel="apple-touch-icon" href="icons/180.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { height: 100%; margin: 0; background: #F3F5F9; }
+    body { overscroll-behavior: none; -webkit-user-select: none; user-select: none;
+           -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #loading { position: fixed; inset: 0; display: grid; place-content: center; }
+    #loading img { width: 72px; border-radius: 16px; animation: wait 1.2s ease-in-out infinite alternate; }
+    @keyframes wait { from { opacity: 1; } to { opacity: .35; } }
+  </style>
+</head>
+<body>
+  <div id="loading"><img src="icons/180.png" alt="Loading"></div>
+  <script>
+    // Start in the colour of the player's theme; saved by platform_web.dart.
+    try {
+      const colour = localStorage.getItem('mysudoku/background');
+      if (colour) {
+        document.documentElement.style.background = document.body.style.background = colour;
+        document.querySelector('meta[name=theme-color]').content = colour;
+      }
+    } catch (_) {}
+    addEventListener('flutter-first-frame', () => document.getElementById('loading')?.remove());
+    // Keeps a copy of the app for playing offline; see tools/sw.js.
+    if ('serviceWorker' in navigator) {
+      addEventListener('load', () =>
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
+    }
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

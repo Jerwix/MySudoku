@@ -1,45 +1,38 @@
-// Everything kept on the phone, as small binary files.
+// Everything the app keeps, as small binary files.
 //   history.bin   12 bytes per solved game, append-only
 //   games/<id>    4 bytes per move, one file per unfinished game
 //   settings.bin  about 10 bytes, plus about 40 per theme the player made
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
 import 'bank.dart';
+import 'files.dart';
 import 'game.dart';
 
 late Store store;
 
 class Store {
-  Store(this.bank, this.dir)
-    : history = History(File('$dir/history.bin'), bank),
-      settings = Settings(File('$dir/settings.bin')),
-      _games = Directory('$dir/games')..createSync(recursive: true);
+  Store(this.bank, this.files)
+    : history = History(files, bank),
+      settings = Settings(files);
 
   final Bank bank;
-  final String dir;
+  final Files files;
   final History history;
   final Settings settings;
-  final Directory _games;
 
-  File _file(int id) => File('${_games.path}/$id');
+  static String _name(int id) => 'games/$id';
 
   /// Unfinished games, last played first.
-  List<int> unfinished() {
-    final found = <(int, DateTime)>[];
-    for (final f in _games.listSync()) {
-      final id = int.tryParse(f.uri.pathSegments.last);
-      if (id != null && id < bank.count) found.add((id, f.statSync().modified));
-    }
-    found.sort((a, b) => b.$2.compareTo(a.$2));
-    return [for (final f in found) f.$1];
-  }
+  List<int> unfinished() => [
+    for (final name in files.list('games'))
+      if (int.tryParse(name) case final id? when id >= 0 && id < bank.count) id,
+  ];
 
-  bool get hasUnfinished => _games.listSync().isNotEmpty;
+  bool get hasUnfinished => unfinished().isNotEmpty;
 
   /// A random unsolved puzzle; once all are solved, any that is not in play.
   int pick(int difficulty) {
@@ -52,37 +45,34 @@ class Store {
     return id >= 0 ? id : bank.pick(difficulty, random, busy.contains);
   }
 
+  /// The saved moves; a last one that was cut off is dropped.
   Uint32List _ops(int id) {
-    final f = _file(id);
-    if (!f.existsSync()) return Uint32List(0);
-    final b = f.readAsBytesSync(); // a cut-off last move is ignored
-    return b.buffer.asUint32List(b.offsetInBytes, b.length >> 2);
+    final b = files.read(_name(id)) ?? Uint8List(0);
+    return Uint8List.fromList(b).buffer.asUint32List(0, b.length >> 2);
   }
 
   /// A read-only look at an unfinished game.
   Game peek(int id) => Game.replay(bank.load(id), _ops(id));
 
   Session open(int id) {
-    final ops = _ops(id);
-    final file = _file(id).openSync(mode: FileMode.append);
-    file.truncateSync(ops.length * 4);
-    file.setPositionSync(ops.length * 4);
-    return Session._(this, file, bank.load(id), ops);
+    final ops = _ops(id), size = files.read(_name(id))?.length;
+    // Also creates the file, so that the game is listed from the start.
+    if (size != ops.length * 4) {
+      files.write(_name(id), ops.buffer.asUint8List(0, ops.length * 4));
+    }
+    return Session._(this, bank.load(id), ops);
   }
 
-  void delete(int id) {
-    final f = _file(id);
-    if (f.existsSync()) f.deleteSync();
-  }
+  void delete(int id) => files.delete(_name(id));
 }
 
 /// An open game and its save file.
 class Session {
-  Session._(this._store, this._file, Puzzle p, Uint32List ops) {
+  Session._(this._store, Puzzle p, Uint32List ops) : _name = Store._name(p.id) {
     game = Game.replay(p, ops, log: _append);
   }
   final Store _store;
-  final RandomAccessFile _file;
+  final String _name;
   final _buffer = Uint32List(1);
   late final Game game;
   bool _open = true;
@@ -90,14 +80,14 @@ class Session {
   void _append(int op) {
     if (!_open) return;
     _buffer[0] = op;
-    _file.writeFromSync(_buffer.buffer.asUint8List());
+    _store.files.append(_name, _buffer.buffer.asUint8List());
   }
 
   void close() {
     if (!_open) return;
     game.pause();
     _open = false;
-    _file.closeSync();
+    _store.files.close();
   }
 
   void quit() {
@@ -114,24 +104,21 @@ class Session {
 /// Record: id u32, finished at u32 (unix seconds), duration u16, checks u8,
 /// hints u8 (0 until hints exist).
 class History {
-  History(this._file, this._bank)
+  History(this._files, this._bank)
     : _solved = Uint8List((_bank.count + 7) >> 3) {
-    if (_file.existsSync()) {
-      final b = _file.readAsBytesSync();
-      length = b.length ~/ size;
-      if (b.length % size != 0) {
-        _file.openSync(mode: FileMode.append)
-          ..truncateSync(length * size)
-          ..closeSync();
-      }
-      _data = ByteData.sublistView(b);
-      for (var i = 0; i < length; i++) {
-        _mark(id(i));
-      }
+    final b = _files.read(_name);
+    if (b == null) return;
+    length = b.length ~/ size;
+    final whole = Uint8List.sublistView(b, 0, length * size);
+    if (whole.length != b.length) _files.write(_name, whole);
+    _data = ByteData.sublistView(whole);
+    for (var i = 0; i < length; i++) {
+      _mark(id(i));
     }
   }
+  static const _name = 'history.bin';
   static const size = 12;
-  final File _file;
+  final Files _files;
   final Bank _bank;
   final Uint8List _solved;
   var _data = ByteData(0);
@@ -159,11 +146,7 @@ class History {
       )
       ..setUint16(8, min(seconds, 65535), Endian.little)
       ..setUint8(10, min(checks, 255));
-    _file.writeAsBytesSync(
-      r.buffer.asUint8List(),
-      mode: FileMode.append,
-      flush: true,
-    );
+    _files.append(_name, r.buffer.asUint8List(), flush: true);
     final end = length * size;
     if (end + size > _data.lengthInBytes) {
       final grown = Uint8List(max(end * 2, 32 * size))
@@ -238,10 +221,9 @@ class CustomTheme {
 /// each custom theme: id u8, 10 x RGB, name length u8, name in UTF-8.
 /// Ids 0-3 are the built-in themes.
 class Settings extends ChangeNotifier {
-  Settings(this._file) {
-    if (!_file.existsSync()) return;
-    final b = _file.readAsBytesSync();
-    if (b.length < 5 || b[0] < 1 || b[0] > 2) return;
+  Settings(this._files) {
+    final b = _files.read(_name);
+    if (b == null || b.length < 5 || b[0] < 1 || b[0] > 2) return;
     _theme = b[1];
     _flags = b[2];
     digitSize = b[3].clamp(minDigit, maxDigit);
@@ -289,7 +271,8 @@ class Settings extends ChangeNotifier {
 
   static const minDigit = 45, maxDigit = 85, minNote = 60, maxNote = 100;
   static const builtIn = 4;
-  final File _file;
+  final Files _files;
+  static const _name = 'settings.bin';
 
   // ---- themes ----
   int _theme = 0;
@@ -378,10 +361,7 @@ class Settings extends ChangeNotifier {
         ..addByte(name.length)
         ..add(name);
     }
-    // Replaced in one step, so a crash cannot leave half a file.
-    File('${_file.path}.new')
-      ..writeAsBytesSync(out.takeBytes(), flush: true)
-      ..renameSync(_file.path);
+    _files.write(_name, out.takeBytes());
     notifyListeners();
   }
 }

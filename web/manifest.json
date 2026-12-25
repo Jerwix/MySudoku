@@ -1,0 +1,16 @@
+{
+  "name": "MySudoku",
+  "short_name": "MySudoku",
+  "description": "40,000 sudoku puzzles, no ads, works offline.",
+  "id": ".",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F3F5F9",
+  "theme_color": "#F3F5F9",
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

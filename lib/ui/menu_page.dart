@@ -1,7 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bank.dart';
+import '../platform/platform.dart';
 import '../store.dart';
 import 'common.dart';
 import 'game_page.dart';
@@ -72,7 +72,16 @@ class _MenuPageState extends State<MenuPage> {
                 _Item('Play', _play, main: !store.hasUnfinished),
                 _Item('History', () => _open(const HistoryPage())),
                 _Item('Settings', () => _open(const SettingsPage())),
-                _Item('Quit', SystemNavigator.pop),
+                if (canQuit) _Item('Quit', quit),
+                if (installHint case final hint?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Text(
+                      hint,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Palette.of(context).muted),
+                    ),
+                  ),
               ],
             ),
           ),

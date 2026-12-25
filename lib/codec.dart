@@ -46,10 +46,11 @@ bool isGiven(Uint8List b, int at, int cell) {
 /// Decodes the 20 bytes at [at]. The top 4 bits of the last one are ignored.
 DecodedGrid decode(Uint8List b, int at) {
   // Above the 81 mask bits sits a 75-bit number: three 25-bit limbs are enough,
-  // so the four divisions need no big-number arithmetic.
+  // so the four divisions need no big-number arithmetic. JavaScript numbers are
+  // exact to 53 bits but shift only 32, hence the multiplications by 2^25.
   int limb(int bit) {
     var v = 0;
-    for (var i = 4; i >= 0; i--) {
+    for (var i = 3; i >= 0; i--) {
       final k = (bit >> 3) + i;
       v = v << 8 | (k < 19 ? b[at + k] : (k == 19 ? b[at + 19] & 15 : 0));
     }
@@ -60,9 +61,9 @@ DecodedGrid decode(Uint8List b, int at) {
   int divMod(int d) {
     var r = l2;
     l2 = r ~/ d;
-    r = (r - l2 * d) << 25 | l1;
+    r = (r - l2 * d) * 0x2000000 + l1;
     l1 = r ~/ d;
-    r = (r - l1 * d) << 25 | l0;
+    r = (r - l1 * d) * 0x2000000 + l0;
     l0 = r ~/ d;
     return r - l0 * d;
   }
@@ -148,8 +149,9 @@ class _Corner {
     if (k == 36) return skip-- == 0;
     if (k == 18) {
       var key = 0;
-      for (var i = 0; i < 6; i++) {
-        key = key << 9 | col[i];
+      // Five columns decide the sixth, and 45 bits stay exact everywhere.
+      for (var i = 0; i < 5; i++) {
+        key = key * 512 + col[i];
       }
       final n = _ways[key] ??= _count(18);
       if (skip >= n) {

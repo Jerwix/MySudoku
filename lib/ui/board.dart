@@ -146,7 +146,8 @@ class _BoardPainter extends CustomPainter {
     final third = c / 3;
     for (var i = 0; i < 81; i++) {
       final r = i ~/ 9, k = i % 9, x = k * c, y = r * c, v = cells[i];
-      final wrong = game.showErrors && game.isError(i);
+      final wrong =
+          game.showErrors && game.isError(i) || game.clash.contains(i);
       final same = d != 0 && v == d;
       final seen = (rows >> r | cols >> k | boxes >> boxOf(i)) & 1 != 0;
       if (wrong || same || seen) {

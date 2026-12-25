@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bank.dart';
 import '../game.dart';
-import '../native.dart';
+import '../feedback.dart';
+import '../platform/platform.dart';
 import '../store.dart';
 import 'board.dart';
 import 'common.dart';
@@ -24,6 +25,7 @@ class _GamePageState extends State<GamePage> {
   late final Game game = session.game;
   late final AppLifecycleListener lifecycle;
   bool _asking = false;
+  Timer? _clash;
 
   @override
   void initState() {
@@ -46,6 +48,7 @@ class _GamePageState extends State<GamePage> {
 
   @override
   void dispose() {
+    _clash?.cancel();
     lifecycle.dispose();
     session.close();
     game.dispose();
@@ -55,7 +58,10 @@ class _GamePageState extends State<GamePage> {
 
   void _done(Fx fx) {
     feedback(fx);
-    if (fx == Fx.wrong) _say("Something's not right");
+    if (fx == Fx.wrong) {
+      _clash?.cancel();
+      _clash = Timer(const Duration(milliseconds: 900), game.clearClash);
+    }
     if (fx == Fx.solved) _finish();
   }
 
@@ -242,6 +248,7 @@ class _GamePageState extends State<GamePage> {
                                 Icons.backspace_outlined,
                                 'Erase',
                                 () => _done(game.erase()),
+                                on: game.erasing,
                               ),
                               _Action(Icons.done_all, 'Check', _check),
                             ],
@@ -296,7 +303,7 @@ class _Action extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: Semantics(
               button: true,
-              toggled: label == 'Marker' ? on : null,
+              toggled: label == 'Marker' || on ? on : null,
               child: InkWell(
                 onTap: onTap,
                 child: SizedBox(

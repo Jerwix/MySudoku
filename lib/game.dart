@@ -71,8 +71,10 @@ class Game extends ChangeNotifier {
   final counts = Uint8List(10);
   int filled = 0, checks = 0, _right = 0;
 
+  /// With [digitFirst] no cell is ever selected: the chosen digit, or Erase,
+  /// is used on each cell tapped.
   int cell = -1, digit = 0;
-  bool marker = false, digitFirst = false, showErrors = false;
+  bool marker = false, digitFirst = false, erasing = false, showErrors = false;
 
   bool get solved => _right == 81;
   bool get canUndo => _undoCount > 0;
@@ -99,29 +101,51 @@ class Game extends ChangeNotifier {
   void _write(int kind, int c, int d) =>
       log?.call(c | d << 7 | kind << 11 | seconds << 14);
 
+  /// The digits that kept the last one from being put in, for a moment.
+  List<int> clash = const [];
+
+  void _clearMarks() {
+    showErrors = false;
+    clash = const [];
+  }
+
+  void clearClash() {
+    if (clash.isEmpty) return;
+    clash = const [];
+    notifyListeners();
+  }
+
+  /// Cells that rule out [d] in cell [i]: the same digit in its row, column or
+  /// box, or anywhere once all nine are placed.
+  List<int> _clashes(int i, int d) => [
+    for (var k = 0; k < 81; k++)
+      if (cells[k] == d && (counts[d] >= 9 || sees(i, k))) k,
+  ];
+
   // ---- taps ----
   Fx tapCell(int i) {
-    showErrors = false;
+    _clearMarks();
     var fx = Fx.select;
+    if (erasing) return _eraseCell(i);
     if (cells[i] != 0) {
       digit = cells[i];
-      cell = i;
-    } else if (digitFirst && digit != 0) {
-      cell = i;
-      fx = _enter();
-    } else {
+      if (!digitFirst) cell = i;
+    } else if (!digitFirst) {
       cell = cell == i ? -1 : i;
+    } else {
+      fx = digit == 0 ? Fx.none : _enter(i);
     }
     notifyListeners();
     return fx;
   }
 
   Fx tapDigit(int d) {
-    showErrors = false;
+    _clearMarks();
+    erasing = false;
     var fx = Fx.select;
     if (!digitFirst && cell >= 0 && cells[cell] == 0) {
       digit = d;
-      fx = _enter();
+      fx = _enter(cell);
     } else {
       digit = digit == d ? 0 : d;
     }
@@ -129,33 +153,50 @@ class Game extends ChangeNotifier {
     return fx;
   }
 
-  Fx _enter() {
-    _do(marker ? Op.note : Op.set, cell, digit);
-    if (marker) return Fx.note;
+  Fx _enter(int i) {
+    if (marker) {
+      _do(Op.note, i, digit);
+      return Fx.note;
+    }
+    clash = _clashes(i, digit);
+    if (clash.isNotEmpty) return Fx.wrong;
+    _do(Op.set, i, digit);
     if (solved) {
       _watch.stop();
       return Fx.solved;
     }
-    return filled == 81 ? Fx.wrong : Fx.place;
+    return Fx.place;
   }
 
   void toggleMarker() {
-    showErrors = false;
+    _clearMarks();
     marker = !marker;
     notifyListeners();
   }
 
   Fx markAll() => _action(filled < 81, Op.markAll, 0, Fx.note);
   Fx undo() => _action(canUndo, Op.undo, 0, Fx.undo);
-  Fx erase() => _action(
-    cell >= 0 && puzzle.givens[cell] == 0 && cells[cell] | notes[cell] != 0,
+
+  /// Erases the selected cell or, with [digitFirst], each cell tapped from now
+  /// until a digit is chosen or this is called again.
+  Fx erase() {
+    if (!digitFirst) return _eraseCell(cell);
+    _clearMarks();
+    erasing = !erasing;
+    digit = 0;
+    notifyListeners();
+    return Fx.select;
+  }
+
+  Fx _eraseCell(int i) => _action(
+    i >= 0 && puzzle.givens[i] == 0 && cells[i] | notes[i] != 0,
     Op.erase,
-    cell,
+    i,
     Fx.erase,
   );
 
   Fx _action(bool allowed, int kind, int c, Fx fx) {
-    showErrors = false;
+    _clearMarks();
     if (allowed) _do(kind, c, 0);
     notifyListeners();
     return allowed ? fx : Fx.none;
@@ -190,7 +231,7 @@ class Game extends ChangeNotifier {
         }
         notes[c] = 0;
         _put(c, d);
-        _push(c | old << 7 | d << 11 | oldNotes << 15 | hit << 24);
+        _push(c | old << 7 | d << 11 | oldNotes << 15, hit);
       case Op.note:
         if (cells[c] != 0 || d < 1 || d > 9) return;
         _push(c | notes[c] << 15);
@@ -242,23 +283,25 @@ class Game extends ChangeNotifier {
     }
   }
 
-  // Undo entries are single ints: cell 0-6, old digit 7-10, new digit 11-14,
-  // old notes 15-23, which of the 20 peers lost a note 24-43, snapshot flag 44.
-  static const _snapshotFlag = 1 << 44;
-  var _undos = Int64List(64);
+  // An undo entry is two u32 (browsers have no 64-bit integers).
+  // First: cell 0-6, old digit 7-10, new digit 11-14, old notes 15-23,
+  // snapshot flag 24. Second: which of the 20 peers lost a note.
+  static const _snapshotFlag = 1 << 24;
+  var _undos = Uint32List(128);
   int _undoCount = 0;
   final _snapshots = <Uint16List>[];
 
-  void _push(int e) {
+  void _push(int entry, [int hit = 0]) {
     if (_undoCount == _undos.length) {
-      _undos = Int64List(_undoCount * 2)..setAll(0, _undos);
+      _undos = Uint32List(_undoCount * 2)..setAll(0, _undos);
     }
-    _undos[_undoCount++] = e;
+    _undos[_undoCount++] = entry;
+    _undos[_undoCount++] = hit;
   }
 
   void _undo() {
     if (_undoCount == 0) return;
-    final e = _undos[--_undoCount];
+    final hit = _undos[--_undoCount], e = _undos[--_undoCount];
     if (e & _snapshotFlag != 0) {
       notes.setAll(0, _snapshots.removeLast());
       return;
@@ -268,7 +311,7 @@ class Game extends ChangeNotifier {
     notes[c] = e >> 15 & 511;
     if (d == 0) return;
     for (var k = 0; k < 20; k++) {
-      if (e >> (24 + k) & 1 != 0) notes[peers[c * 20 + k]] |= 1 << (d - 1);
+      if (hit >> k & 1 != 0) notes[peers[c * 20 + k]] |= 1 << (d - 1);
     }
   }
 }

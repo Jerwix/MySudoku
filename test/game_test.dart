@@ -1,17 +1,37 @@
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sudoku/bank.dart';
 import 'package:sudoku/game.dart';
 import 'package:sudoku/store.dart';
 
+import 'support/files_io.dart'
+    if (dart.library.js_interop) 'support/files_web.dart';
+
+// To run these in a browser, with results in its console:
+// flutter run -d chrome -t test/game_test.dart
 void main() {
-  final bank = Bank(File('assets/puzzles.bin').readAsBytesSync());
-  late Directory dir;
-  setUp(() => dir = Directory.systemTemp.createTempSync('sudoku'));
-  tearDown(() => dir.deleteSync(recursive: true));
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Bank bank;
+  setUpAll(() async {
+    final data = await rootBundle.load('assets/puzzles.bin');
+    bank = Bank(Uint8List.sublistView(data));
+  });
+  setUp(clearFiles);
+  tearDown(clearFiles);
+
+  test('puzzles decode the same on every platform', () {
+    var hash = 0;
+    for (var id = 0; id < bank.count; id += 40) {
+      final p = bank.load(id);
+      for (var i = 0; i < 81; i++) {
+        hash = (hash * 31 + p.solution[i] * 2 + p.givens[i]) % 1000003;
+      }
+    }
+    expect(hash, 359231);
+  });
 
   int empty(Game g) => g.cells.indexOf(0);
 
@@ -37,20 +57,32 @@ void main() {
     expect(g.undo(), Fx.none);
   });
 
-  test(
-    'digit first: tapping an empty cell fills it, a given only highlights',
-    () {
-      final g = Game(bank.load(1))..digitFirst = true;
-      final c = empty(g);
-      g.tapDigit(4);
-      expect(g.tapCell(c), isNot(Fx.select));
-      expect(g.cells[c], 4);
-      final given = g.puzzle.givens.indexOf(1);
-      expect(g.tapCell(given), Fx.select);
-      expect(g.digit, g.cells[given]);
-      expect(g.erase(), Fx.none);
-    },
-  );
+  test('digit first: cells are filled or erased, never selected', () {
+    final g = Game(bank.load(1))..digitFirst = true;
+    final c = empty(g), given = g.puzzle.givens.indexOf(1);
+    expect(g.tapCell(c), Fx.none); // no digit chosen yet
+    final d = g.puzzle.solution[c];
+    g.tapDigit(d);
+    expect(g.tapCell(c), Fx.place);
+    expect((g.cells[c], g.cell), (d, -1));
+    expect(g.tapCell(given), Fx.select);
+    expect((g.digit, g.cell), (g.cells[given], -1));
+
+    expect(g.erase(), Fx.select);
+    expect((g.erasing, g.digit), (true, 0));
+    expect(g.tapCell(given), Fx.none);
+    expect(g.tapCell(c), Fx.erase);
+    expect(g.tapCell(c), Fx.none); // already empty
+    expect((g.cells[c], g.cell), (0, -1));
+    g.undo();
+    expect((g.cells[c], g.erasing), (d, true));
+    g.tapDigit(7); // back to writing
+    expect(g.erasing, false);
+    g
+      ..erase()
+      ..erase();
+    expect(g.erasing, false);
+  });
 
   test('placing a digit clears peer notes and undo restores them', () {
     final g = Game(bank.load(2))..markAll();
@@ -69,33 +101,79 @@ void main() {
     expect(g.notes.every((n) => n == 0), true);
   });
 
-  test(
-    'check marks errors until the next tap; a full wrong grid is not solved',
-    () {
-      final g = Game(bank.load(3));
-      expect(g.check(), false);
-      final c = empty(g);
-      g
-        ..tapCell(c)
-        ..tapDigit(g.puzzle.solution[c] % 9 + 1);
-      expect(g.check(), true);
-      expect(g.isError(c), true);
-      g.tapCell(c);
-      expect(g.showErrors, false);
-      var fx = Fx.none;
-      while (g.filled < 81) {
-        final e = empty(g);
-        g.tapCell(e);
-        fx = g.tapDigit(g.puzzle.solution[e]);
+  test('a digit already in the row, column or box cannot be put in', () {
+    for (final digitFirst in [false, true]) {
+      final g = Game(bank.load(4))..digitFirst = digitFirst;
+      Fx put(int c, int d) {
+        if (digitFirst) {
+          if (g.digit != d) g.tapDigit(d);
+          return g.tapCell(c);
+        }
+        if (g.cell != c) g.tapCell(c);
+        return g.tapDigit(d);
       }
-      expect(fx, Fx.wrong);
-      g
-        ..tapCell(c)
-        ..erase()
-        ..tapDigit(0);
-      expect(g.checks, 2);
-    },
-  );
+
+      final c = empty(g);
+      for (var d = 1; d <= 9; d++) {
+        final taken = [
+          for (var k = 0; k < 20; k++)
+            if (g.cells[peers[c * 20 + k]] == d) peers[c * 20 + k],
+        ];
+        if (taken.isEmpty) continue;
+        expect(put(c, d), Fx.wrong);
+        expect((g.cells[c], g.canUndo), (0, false));
+        expect(g.clash.toSet(), taken.toSet());
+        g.clearClash();
+        expect(g.clash, isEmpty);
+      }
+      while (!g.solved) {
+        final e = empty(g);
+        expect(put(e, g.puzzle.solution[e]), isNot(Fx.wrong));
+      }
+    }
+  });
+
+  test('a tenth digit is refused even in a game saved with clashes', () {
+    // Older versions let any digit in anywhere.
+    final p = bank.load(5), start = Game(p);
+    final free = [
+      for (var i = 0; i < 81; i++)
+        if (start.cells[i] == 0) i,
+    ];
+    final g = Game.replay(
+      p,
+      Uint32List.fromList([
+        for (final c in free.take(9 - start.counts[1])) c | 1 << 7,
+      ]),
+    );
+    expect(g.counts[1], 9);
+    g.tapCell(free.last);
+    expect(g.tapDigit(1), Fx.wrong);
+    expect((g.counts[1], g.cells[free.last]), (9, 0));
+    expect(g.clash.length, 9);
+  });
+
+  test('check marks errors until the next tap', () {
+    final g = Game(bank.load(3));
+    expect(g.check(), false);
+    // A wrong digit that clashes with nothing on the grid can be put in.
+    var c = 0, fx = Fx.none;
+    while (fx != Fx.place) {
+      while (g.cells[c] != 0) {
+        c++;
+      }
+      g.tapCell(c);
+      for (var d = 1; d <= 9 && fx != Fx.place; d++) {
+        if (d != g.puzzle.solution[c]) fx = g.tapDigit(d);
+      }
+      if (fx != Fx.place) c++;
+    }
+    expect(g.check(), true);
+    expect(g.isError(c), true);
+    g.tapCell(c);
+    expect(g.showErrors, false);
+    expect(g.checks, 2);
+  });
 
   test(
     'random play: saved moves rebuild the exact game, undo reaches the start',
@@ -144,7 +222,7 @@ void main() {
   );
 
   test('sessions survive a restart, a torn write, and finish into history', () {
-    var s = Store(bank, dir.path);
+    var s = Store(bank, openFiles());
     var session = s.open(5);
     var g = session.game;
     final c = empty(g);
@@ -152,19 +230,21 @@ void main() {
       ..tapCell(c)
       ..tapDigit(g.puzzle.solution[c]);
     // Already on disk before closing, so a killed app loses nothing.
-    final f = File('${dir.path}/games/5');
-    expect(f.lengthSync(), 4);
+    int size() => openFiles().read('games/5')!.length;
+    expect(size(), 4);
     session.close();
-    expect(f.lengthSync(), 4);
-    f.writeAsBytesSync([1, 2], mode: FileMode.append); // half a move
+    expect(size(), 4);
+    openFiles()
+      ..append('games/5', Uint8List.fromList([1, 2])) // half a move
+      ..close();
 
-    s = Store(bank, dir.path);
+    s = Store(bank, openFiles());
     expect(s.unfinished(), [5]);
     expect(s.pick(1), isNot(5));
     session = s.open(5);
     g = session.game;
     expect(g.cells[c], g.puzzle.solution[c]);
-    expect(f.lengthSync(), 4);
+    expect(size(), 4);
     var fx = Fx.none;
     while (!g.solved) {
       final e = empty(g);
@@ -175,7 +255,7 @@ void main() {
     session.finish();
     expect(s.hasUnfinished, false);
 
-    s = Store(bank, dir.path);
+    s = Store(bank, openFiles());
     expect(s.history.length, 1);
     expect(s.history.id(0), 5);
     expect(s.history.isSolved(5), true);
@@ -183,7 +263,7 @@ void main() {
   });
 
   test('stats: averages, best, streaks', () {
-    final h = Store(bank, dir.path).history;
+    final h = Store(bank, openFiles()).history;
     final now = DateTime(2026, 3, 30, 12);
     for (final (id, sec, checks, ago) in [
       (0, 100, 0, 0),
@@ -206,11 +286,11 @@ void main() {
   });
 
   test('history keeps thousands of entries intact', () {
-    final s = Store(bank, dir.path);
+    final s = Store(bank, openFiles());
     for (var i = 0; i < 300; i++) {
       s.history.add(i, i, 0);
     }
-    final again = Store(bank, dir.path).history;
+    final again = Store(bank, openFiles()).history;
     expect(again.length, 300);
     for (var i = 0; i < 300; i++) {
       expect(again.id(i), i);
@@ -219,33 +299,34 @@ void main() {
   });
 
   final colours = [for (var i = 0; i < 10; i++) 0x102030 * (i % 8) + i];
-  File file() => File('${dir.path}/settings.bin');
+  void save(List<int> bytes) =>
+      openFiles().write('settings.bin', Uint8List.fromList(bytes));
 
   test('version 1 settings, with and without a custom theme, still load', () {
-    file().writeAsBytesSync([1, 1, 2, 70, 90]);
-    var s = Settings(file());
+    save([1, 1, 2, 70, 90]);
+    var s = Settings(openFiles());
     expect((s.theme, s.digitSize, s.noteSize), (1, 70, 90));
     expect(s.order, [0, 1, 2, 3]);
-    file().writeAsBytesSync([
+    save([
       ...[1, 255, 2, 70, 90],
       for (final c in colours) ...[c >> 16, c >> 8 & 255, c & 255],
     ]);
-    s = Settings(file());
+    s = Settings(openFiles());
     expect(s.theme, 4);
     expect(s.custom(4)!.name, 'Custom');
     expect(s.custom(4)!.roles, colours);
     s.save();
-    s = Settings(file());
+    s = Settings(openFiles());
     expect((s.theme, s.order.length), (4, 5));
     expect(s.custom(4)!.roles, colours);
   });
 
   test('themes: add, rename, arrange, delete', () {
-    Settings(file())
+    Settings(openFiles())
       ..addTheme('Pădure 🌲', colours)
       ..addTheme('Second', colours.reversed.toList())
       ..moveTheme(0, 3);
-    var s = Settings(file());
+    var s = Settings(openFiles());
     expect(s.order, [4, 0, 1, 5, 2, 3]);
     expect(s.theme, 5);
     expect(s.custom(4)!.name, 'Pădure 🌲');
@@ -253,7 +334,7 @@ void main() {
     s
       ..changeTheme(5, 'Night', colours)
       ..deleteTheme(4);
-    s = Settings(file());
+    s = Settings(openFiles());
     expect(s.order, [0, 1, 5, 2, 3]);
     expect((s.custom(4), s.custom(5)!.name, s.theme), (null, 'Night', 5));
     s.deleteTheme(5);
@@ -263,27 +344,46 @@ void main() {
   });
 
   test('damaged settings never crash', () {
-    Settings(file())
+    Settings(openFiles())
       ..addTheme('One', colours)
       ..addTheme('Two', colours);
-    final good = file().readAsBytesSync(), r = Random(3);
+    final good = openFiles().read('settings.bin')!, r = Random(3);
     for (var n = 0; n < 500; n++) {
       final b = Uint8List.fromList(good.sublist(0, 1 + r.nextInt(good.length)));
       b[r.nextInt(b.length)] = r.nextInt(256);
-      file().writeAsBytesSync(b);
-      final s = Settings(file());
+      save(b);
+      final s = Settings(openFiles());
       expect(s.order.toSet().containsAll([0, 1, 2, 3]), true);
       expect(s.order, contains(s.theme));
       expect(s.order.every((id) => id < 4 || s.custom(id) != null), true);
     }
   });
 
+  test('files: order of change, replace, delete', () {
+    final f = openFiles();
+    expect(f.read('games/1'), null);
+    expect(f.list('games'), isEmpty);
+    f
+      ..write('games/1', Uint8List.fromList([1]))
+      ..append('games/2', Uint8List.fromList([2]))
+      ..append('games/2', Uint8List.fromList([200, 0]))
+      ..close();
+    expect(f.read('games/2'), [2, 200, 0]);
+    expect(f.list('games').toSet(), {'1', '2'});
+    f
+      ..write('games/2', Uint8List.fromList([7]))
+      ..delete('games/1')
+      ..delete('games/9');
+    expect(f.read('games/2'), [7]);
+    expect(openFiles().list('games'), ['2']);
+  });
+
   test('settings round trip', () {
-    Store(bank, dir.path).settings
+    Store(bank, openFiles()).settings
       ..theme = 2
       ..noteSize = 70
       ..sound = false;
-    final s = Store(bank, dir.path).settings;
+    final s = Store(bank, openFiles()).settings;
     expect((s.theme, s.noteSize, s.sound, s.timer), (2, 70, false, true));
   });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -203,7 +204,8 @@ class Palette {
 
   SystemUiOverlayStyle get systemBars =>
       (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: Colors.transparent,
+        // A browser colours the bar around the page with this.
+        statusBarColor: kIsWeb ? background : Colors.transparent,
         systemNavigationBarColor: Colors.transparent,
       );
 

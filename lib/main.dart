@@ -2,18 +2,19 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'bank.dart';
-import 'native.dart';
+import 'platform/platform.dart';
 import 'store.dart';
 import 'ui/menu_page.dart';
 import 'ui/palette.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final (data, dir) = await (
+  final (data, files, _) = await (
     rootBundle.load('assets/puzzles.bin'),
-    filesDir(),
+    openFiles(),
+    prepare(),
   ).wait;
-  store = Store(Bank(Uint8List.sublistView(data)), dir);
+  store = Store(Bank(Uint8List.sublistView(data)), files);
   runApp(const App());
 }
 
@@ -25,6 +26,7 @@ class App extends StatelessWidget {
     listenable: store.settings,
     builder: (context, _) {
       final p = Palette.byId(store.settings, store.settings.theme);
+      showBackground(p.background);
       return PaletteScope(
         palette: p,
         child: AnnotatedRegion(
@@ -32,7 +34,18 @@ class App extends StatelessWidget {
           child: MaterialApp(
             title: 'MySudoku',
             debugShowCheckedModeBanner: false,
+            color: p.background,
             theme: p.theme,
+            // On a computer the app keeps the shape of a phone.
+            builder: (context, child) => ColoredBox(
+              color: p.background,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: child,
+                ),
+              ),
+            ),
             home: const MenuPage(),
           ),
         ),
