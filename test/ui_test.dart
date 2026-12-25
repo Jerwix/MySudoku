@@ -266,6 +266,31 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('taps in the tutorial stay visible with less motion', (t) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await start(t);
+    await tap(t, find.byTooltip('How to play'));
+    await tap(t, find.text('Next')); // Digits: taps a cell
+    final ring = find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == '_Finger',
+    );
+    for (var i = 0; i < 30 && ring.evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    double width() => t
+        .getSize(find.descendant(of: ring, matching: find.byType(Container)))
+        .width;
+    final first = width();
+    await t.pump(const Duration(milliseconds: 200));
+    final then = width();
+    expect(then, lessThan(first));
+    await t.pump(const Duration(milliseconds: 200));
+    expect(width(), lessThan(then)); // still closing in, not skipped
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('wide screens put the controls beside the grid', (t) async {
     await start(t);
     t.view.devicePixelRatio = 1;

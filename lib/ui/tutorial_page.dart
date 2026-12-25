@@ -339,7 +339,7 @@ class _TutorialPageState extends State<TutorialPage> {
     });
     _after(_Finger.down, () {
       _demo.tap(taps[i]);
-      _after(750, () => _tap(taps, i + 1));
+      _after(900, () => _tap(taps, i + 1));
     });
   }
 
@@ -511,32 +511,64 @@ class _TutorialPageState extends State<TutorialPage> {
   );
 }
 
-/// A tap: a ring closes in, then spreads out and fades.
-class _Finger extends StatelessWidget {
+/// A tap: a ring closes in, rests on the part, then spreads out and fades.
+class _Finger extends StatefulWidget {
   const _Finger(this.color, {super.key});
   final Color color;
 
   /// How long until it touches, in ms.
-  static const down = 450;
-  static const _all = 800;
+  static const down = 650;
+  static const _rest = 250, _all = down + _rest + 400;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder(
-    tween: Tween(begin: 0.0, end: 1.0),
-    duration: const Duration(milliseconds: _all),
-    builder: (context, t, _) {
-      const touch = down / _all;
-      final before = t < touch;
-      final k = before ? t / touch : (t - touch) / (1 - touch);
-      final alpha = before ? k : 1 - k;
+  State<_Finger> createState() => _FingerState();
+}
+
+class _FingerState extends State<_Finger> with SingleTickerProviderStateMixin {
+  // It explains the step, so it takes its time even where the system asks for
+  // less motion; animations are otherwise nearly skipped there.
+  late final _time = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _Finger._all),
+    animationBehavior: AnimationBehavior.preserve,
+  )..forward();
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _time,
+    builder: (context, _) {
+      final ms = _time.value * _Finger._all;
+      final near = Curves.easeOut.transform(min(1, ms / _Finger.down));
+      final away = max(0.0, ms - _Finger.down - _Finger._rest) / 400;
+      final alpha = min(1.0, near * 2) * (1 - away);
+      final size = 76 - 40 * near + 36 * away;
+      final white = Colors.white.withValues(alpha: alpha);
       return Center(
         child: Container(
-          width: before ? 72 - 40 * k : 32 + 40 * k,
-          height: before ? 72 - 40 * k : 32 + 40 * k,
+          width: size,
+          height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: color.withValues(alpha: 0.35 * alpha),
-            border: Border.all(color: color.withValues(alpha: alpha), width: 3),
+            color: widget.color.withValues(alpha: 0.45 * near * alpha),
+            border: Border.all(
+              color: widget.color.withValues(alpha: alpha),
+              width: 4,
+            ),
+            // A light edge keeps it clear of the dark and of any digit.
+            boxShadow: [
+              BoxShadow(
+                color: white,
+                spreadRadius: 2,
+                blurStyle: BlurStyle.outer,
+                blurRadius: 1,
+              ),
+            ],
           ),
         ),
       );
