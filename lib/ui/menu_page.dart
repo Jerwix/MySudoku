@@ -1,0 +1,181 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../bank.dart';
+import '../store.dart';
+import 'common.dart';
+import 'game_page.dart';
+import 'history_page.dart';
+import 'menu_art.dart';
+import 'mini_board.dart';
+import 'palette.dart';
+import 'profile_page.dart';
+import 'settings_page.dart';
+
+class MenuPage extends StatefulWidget {
+  const MenuPage({super.key});
+
+  @override
+  State<MenuPage> createState() => _MenuPageState();
+}
+
+class _MenuPageState extends State<MenuPage> {
+  Future<void> _open(Widget page) async {
+    await go<void>(context, page);
+    if (mounted) setState(() {}); // Continue may have appeared or gone
+  }
+
+  Future<void> _play() async {
+    final d = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Palette.of(context).background,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => const _Difficulties(),
+    );
+    if (d == null || !mounted) return;
+    final id = store.pick(d);
+    if (id >= 0) await _open(GamePage(id: id));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        const Positioned.fill(child: DriftingDigits()),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    onPressed: () => _open(const ProfilePage()),
+                    tooltip: 'Profile',
+                    iconSize: 32,
+                    icon: const Icon(Icons.account_circle_outlined),
+                  ),
+                ),
+                const Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: SelfSolvingBoard(),
+                  ),
+                ),
+                if (store.hasUnfinished)
+                  _Item(
+                    'Continue',
+                    () => _open(const ContinuePage()),
+                    main: true,
+                  ),
+                _Item('Play', _play, main: !store.hasUnfinished),
+                _Item('History', () => _open(const HistoryPage())),
+                _Item('Settings', () => _open(const SettingsPage())),
+                _Item('Quit', SystemNavigator.pop),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Item extends StatelessWidget {
+  const _Item(this.label, this.onTap, {this.main = false});
+  final String label;
+  final VoidCallback onTap;
+  final bool main;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(54),
+          backgroundColor: main ? p.accent : p.surface,
+          foregroundColor: main ? p.onAccent : p.text,
+          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+}
+
+class _Difficulties extends StatelessWidget {
+  const _Difficulties();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var d = 0; d < 4; d++)
+            _Item(difficultyNames[d], () => Navigator.pop(context, d)),
+        ],
+      ),
+    ),
+  );
+}
+
+class ContinuePage extends StatefulWidget {
+  const ContinuePage({super.key});
+
+  @override
+  State<ContinuePage> createState() => _ContinuePageState();
+}
+
+class _ContinuePageState extends State<ContinuePage> {
+  late List<int> _ids = store.unfinished();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return TitledPage(
+      title: 'Continue',
+      child: _ids.isEmpty
+          ? const Empty('No unfinished puzzles.')
+          : ListView.builder(
+              itemCount: _ids.length,
+              itemExtent: 76,
+              itemBuilder: (context, i) {
+                final g = store.peek(_ids[i]);
+                final given = store.bank.givenCount(_ids[i]);
+                final done = (g.filled - given) / (81 - given);
+                return ListTile(
+                  leading: MiniBoard(cells: g.cells, givens: g.puzzle.givens),
+                  title: Text(difficultyNames[g.puzzle.difficulty]),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: LinearProgressIndicator(
+                      value: done,
+                      color: p.accent,
+                      backgroundColor: p.line,
+                    ),
+                  ),
+                  trailing: Text(
+                    '${(done * 100).floor()}%   ${clock(g.seconds)}',
+                    style: const TextStyle(fontSize: 15, fontFeatures: tabular),
+                  ),
+                  onTap: () async {
+                    await go<void>(context, GamePage(id: _ids[i]));
+                    if (!context.mounted) return;
+                    setState(() => _ids = store.unfinished());
+                    if (_ids.isEmpty) Navigator.pop(context);
+                  },
+                );
+              },
+            ),
+    );
+  }
+}

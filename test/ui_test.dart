@@ -1,0 +1,224 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sudoku/bank.dart';
+import 'package:sudoku/game.dart';
+import 'package:sudoku/main.dart';
+import 'package:sudoku/store.dart';
+import 'package:sudoku/ui/board.dart';
+import 'package:sudoku/ui/menu_art.dart';
+import 'package:sudoku/ui/mini_board.dart';
+import 'package:sudoku/ui/palette.dart';
+
+void main() {
+  final bank = Bank(File('assets/puzzles.bin').readAsBytesSync());
+  late Directory dir;
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('sudoku');
+    store = Store(bank, dir.path);
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  Future<void> start(WidgetTester t) async {
+    // Galaxy S23: 1080 x 2340 at 3x.
+    t.view
+      ..physicalSize = const Size(1080, 2340)
+      ..devicePixelRatio = 3
+      ..padding = const FakeViewPadding(top: 90, bottom: 72);
+    addTearDown(t.view.reset);
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('sudoku'),
+      (_) async => null,
+    );
+    await t.pumpWidget(const App());
+  }
+
+  // The menu board never stops, so pumpAndSettle cannot be used.
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> tap(WidgetTester t, Finder f) async {
+    await t.tap(f);
+    await settle(t);
+  }
+
+  Future<void> tapCell(WidgetTester t, int i) async {
+    final r = t.getRect(
+      find
+          .descendant(
+            of: find.byType(Board),
+            matching: find.byType(CustomPaint),
+          )
+          .last,
+    );
+    final c = r.width / 9;
+    await t.tapAt(r.topLeft + Offset((i % 9 + 0.5) * c, (i ~/ 9 + 0.5) * c));
+    await t.pump();
+  }
+
+  testWidgets('play, leave, continue, solve, see it in history and profile', (
+    t,
+  ) async {
+    await start(t);
+    expect(find.text('Continue'), findsNothing);
+    await tap(t, find.text('Play'));
+    await tap(t, find.text('Hard'));
+    var game = t.widget<Board>(find.byType(Board)).game;
+    expect(game.puzzle.difficulty, 2);
+    // The grid uses the full width of the phone (360 minus the margins).
+    expect(t.getSize(find.byType(Board)).width, 344);
+
+    final first = game.cells.indexOf(0);
+    await tapCell(t, first);
+    await tap(t, find.byKey(ValueKey(game.puzzle.solution[first])));
+    expect(game.cells[first], game.puzzle.solution[first]);
+    await tap(t, find.text('Check'));
+    expect(find.text('No mistakes'), findsOneWidget);
+
+    await tap(t, find.byTooltip('Back to menu'));
+    await tap(t, find.text('Continue later'));
+    await tap(t, find.text('Continue'));
+    final mini = t.widget<MiniBoard>(find.byType(MiniBoard));
+    expect(mini.cells, game.cells); // shows the digit put in above
+    await tap(t, find.text('Hard'));
+    game = t.widget<Board>(find.byType(Board)).game;
+    expect(game.cells[first], game.puzzle.solution[first]);
+
+    for (var i = 0; i < 81; i++) {
+      if (game.cells[i] == 0) {
+        await tapCell(t, i);
+        game.tapDigit(game.puzzle.solution[i]);
+        if (game.filled == 80) break;
+      }
+    }
+    final last = game.cells.indexOf(0);
+    await tapCell(t, last);
+    await tap(t, find.byKey(ValueKey(game.puzzle.solution[last])));
+    expect(find.text('Solved!'), findsOneWidget);
+    await tap(t, find.text('Menu'));
+    expect(store.history.length, 1);
+    expect(store.hasUnfinished, false);
+
+    if (find.text('History').evaluate().isEmpty) await t.pageBack();
+    await settle(t);
+    await tap(t, find.text('History'));
+    expect(
+      t.widget<MiniBoard>(find.byType(MiniBoard)).cells,
+      game.puzzle.solution,
+    );
+    // The filter starts on All; Easy has nothing, Hard has the solved one.
+    await tap(t, find.text('All'));
+    await tap(t, find.text('Easy').last);
+    expect(find.text('No Easy puzzles solved yet.'), findsOneWidget);
+    await tap(t, find.byType(DropdownButton<int>));
+    await tap(t, find.text('Hard').last);
+    await tap(t, find.widgetWithText(ListTile, 'Hard'));
+    expect(find.text('Play again'), findsOneWidget);
+    await t.pageBack();
+    await settle(t);
+    await t.pageBack();
+    await settle(t);
+    await tap(t, find.byTooltip('Profile'));
+    expect(find.text('solved'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the menu grid solves itself and moves on to another', (t) async {
+    await start(t);
+    Game shown() => t.widget<Board>(find.byType(Board)).game;
+    final first = shown();
+    for (var i = 0; i < 90 && identical(shown(), first); i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+    expect(identical(shown(), first), false);
+    await settle(t);
+    // Covered by another page, it stops working.
+    await tap(t, find.text('Settings'));
+    await settle(t);
+    final menu = t
+        .widget<Board>(
+          find.descendant(
+            of: find.byType(SelfSolvingBoard, skipOffstage: false),
+            matching: find.byType(Board, skipOffstage: false),
+            skipOffstage: false,
+          ),
+        )
+        .game;
+    final filled = menu.filled;
+    await t.pump(const Duration(seconds: 2));
+    expect(menu.filled, filled);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('quit puzzle removes it', (t) async {
+    await start(t);
+    await tap(t, find.text('Play'));
+    await tap(t, find.text('Easy'));
+    await tap(t, find.byTooltip('Back to menu'));
+    await tap(t, find.text('Quit puzzle'));
+    expect(store.hasUnfinished, false);
+    expect(find.text('Continue'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('every palette and setting', (t) async {
+    await start(t);
+    await tap(t, find.text('Settings'));
+    for (final (i, name) in ['Light', 'Dark', 'Black', 'Paper'].indexed) {
+      await tap(t, find.text(name));
+      expect(store.settings.theme, i);
+    }
+    // A new theme starts as a copy of the one in use (Paper).
+    await tap(t, find.text('More'));
+    await tap(t, find.text('New theme'));
+    await t.enterText(find.byType(TextField), 'Forest');
+    await tap(t, find.text('Your digits'));
+    await t.drag(find.byType(Slider).first, const Offset(60, 0));
+    await settle(t);
+    await tap(t, find.text('Done'));
+    expect(store.settings.order.length, 4); // nothing kept yet
+    await tap(t, find.text('Save'));
+    expect(store.settings.theme, 4);
+    expect(store.settings.custom(4)!.name, 'Forest');
+    final roles = store.settings.custom(4)!.roles, paper = Palette.all[3].roles;
+    expect(roles[3], isNot(paper[3]));
+    expect([...roles]..[3] = 0, [...paper]..[3] = 0);
+
+    // Leaving with changes asks; Discard keeps the old theme.
+    await tap(t, find.byTooltip('Edit Forest'));
+    await t.enterText(find.byType(TextField), 'Desert');
+    await t.pageBack();
+    await settle(t);
+    await tap(t, find.text('Discard'));
+    expect(store.settings.custom(4)!.name, 'Forest');
+
+    // Drag it from first to fourth place.
+    final handles = find.byIcon(Icons.drag_handle);
+    final drag = await t.startGesture(t.getCenter(handles.first));
+    for (var i = 0; i < 23; i++) {
+      await drag.moveBy(const Offset(0, 10));
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await drag.up();
+    await settle(t);
+    expect(store.settings.order, [0, 1, 2, 4, 3]);
+    await t.pageBack();
+    await settle(t);
+    expect(find.text('Forest'), findsOneWidget);
+    expect(find.text('Paper'), findsNothing);
+    await tap(t, find.text('More'));
+    await tap(t, find.byTooltip('Delete Forest'));
+    await tap(t, find.text('Delete'));
+    expect(store.settings.order, [0, 1, 2, 3]);
+    await t.pageBack();
+    await settle(t);
+    await tap(t, find.text('Number first'));
+    expect(store.settings.digitFirst, true);
+    await t.pumpWidget(const SizedBox());
+  });
+}

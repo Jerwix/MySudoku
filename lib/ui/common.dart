@@ -1,0 +1,68 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'palette.dart';
+
+String clock(int s) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final m = s ~/ 60 % 60, h = s ~/ 3600;
+  return h > 0 ? '$h:${two(m)}:${two(s % 60)}' : '$m:${two(s % 60)}';
+}
+
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+String date(int unixSeconds) {
+  final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
+  final minute = t.minute.toString().padLeft(2, '0');
+  return '${t.day} ${_months[t.month - 1]} ${t.year}, ${t.hour}:$minute';
+}
+
+const tabular = [FontFeature.tabularFigures()];
+
+Future<T?> go<T>(BuildContext context, Widget page) =>
+    Navigator.push<T>(context, MaterialPageRoute(builder: (_) => page));
+
+/// A page with a title and a back button.
+class TitledPage extends StatelessWidget {
+  const TitledPage({
+    super.key,
+    required this.title,
+    required this.child,
+    this.action,
+  });
+  final String title;
+  final Widget child;
+
+  /// Shown at the right end of the title bar.
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(title),
+      actions: action == null ? null : [action!, const SizedBox(width: 16)],
+      backgroundColor: Palette.of(context).background,
+      scrolledUnderElevation: 0,
+    ),
+    body: SafeArea(top: false, child: child),
+  );
+}
+
+class Empty extends StatelessWidget {
+  const Empty(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Palette.of(context).muted, fontSize: 16),
+      ),
+    ),
+  );
+}
