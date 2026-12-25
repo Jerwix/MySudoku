@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bank.dart';
 import '../platform/platform.dart';
 import '../store.dart';
+import '../version.dart';
 import 'common.dart';
 import 'game_page.dart';
 import 'history_page.dart';
@@ -55,14 +56,21 @@ class _MenuPageState extends State<MenuPage> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = Align(
-      alignment: Alignment.centerRight,
-      child: IconButton(
-        onPressed: () => _open(const ProfilePage()),
-        tooltip: 'Profile',
-        iconSize: 32,
-        icon: const Icon(Icons.account_circle_outlined),
-      ),
+    final muted = Palette.of(context).muted;
+    final top = Row(
+      children: [
+        Text(
+          'v$appVersion',
+          style: TextStyle(color: muted.withValues(alpha: 0.7), fontSize: 12),
+        ),
+        const Spacer(),
+        IconButton(
+          onPressed: () => _open(const ProfilePage()),
+          tooltip: 'Profile',
+          iconSize: 32,
+          icon: const Icon(Icons.account_circle_outlined),
+        ),
+      ],
     );
     final items = [
       if (store.hasUnfinished)
@@ -77,7 +85,7 @@ class _MenuPageState extends State<MenuPage> {
           child: Text(
             hint,
             textAlign: TextAlign.center,
-            style: TextStyle(color: Palette.of(context).muted),
+            style: TextStyle(color: muted),
           ),
         ),
     ];
@@ -103,7 +111,7 @@ class _MenuPageState extends State<MenuPage> {
                         SizedBox(
                           width: 280,
                           child: SingleChildScrollView(
-                            child: Column(children: [profile, ...items]),
+                            child: Column(children: [top, ...items]),
                           ),
                         ),
                       ],
@@ -114,7 +122,7 @@ class _MenuPageState extends State<MenuPage> {
                       padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
                       child: Column(
                         children: [
-                          profile,
+                          top,
                           const Expanded(
                             child: Padding(
                               padding: EdgeInsets.all(16),

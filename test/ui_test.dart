@@ -228,6 +228,15 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the menu shows the version from pubspec.yaml', (t) async {
+    final line = File('pubspec.yaml')
+        .readAsLinesSync()
+        .firstWhere((l) => l.startsWith('version: '));
+    await start(t);
+    expect(find.text('v${line.substring(9).split('+').first}'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('quit puzzle removes it', (t) async {
     await start(t);
     await tap(t, find.text('Play'));
