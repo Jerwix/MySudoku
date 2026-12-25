@@ -36,16 +36,6 @@ class App extends StatelessWidget {
             debugShowCheckedModeBanner: false,
             color: p.background,
             theme: p.theme,
-            // On a computer the app keeps the shape of a phone.
-            builder: (context, child) => ColoredBox(
-              color: p.background,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: child,
-                ),
-              ),
-            ),
             home: const MenuPage(),
           ),
         ),

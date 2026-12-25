@@ -24,6 +24,26 @@ const tabular = [FontFeature.tabularFigures()];
 Future<T?> go<T>(BuildContext context, Widget page) =>
     Navigator.push<T>(context, MaterialPageRoute(builder: (_) => page));
 
+/// Whether the grid and the controls go side by side, as on a computer.
+bool isWide(BuildContext context) {
+  final s = MediaQuery.sizeOf(context);
+  return s.width >= 640 && s.width > s.height * 0.85;
+}
+
+/// Keeps [child] the size of a phone in the middle of a larger screen.
+class PhoneSized extends StatelessWidget {
+  const PhoneSized({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480, maxHeight: 960),
+      child: child,
+    ),
+  );
+}
+
 /// A page with a title and a back button.
 class TitledPage extends StatelessWidget {
   const TitledPage({
@@ -39,14 +59,24 @@ class TitledPage extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(title),
-      actions: action == null ? null : [action!, const SizedBox(width: 16)],
-      backgroundColor: Palette.of(context).background,
-      scrolledUnderElevation: 0,
+  Widget build(BuildContext context) => ColoredBox(
+    color: Palette.of(context).background,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(title),
+            actions: action == null
+                ? null
+                : [action!, const SizedBox(width: 16)],
+            backgroundColor: Palette.of(context).background,
+            scrolledUnderElevation: 0,
+          ),
+          body: SafeArea(top: false, child: child),
+        ),
+      ),
     ),
-    body: SafeArea(top: false, child: child),
   );
 }
 

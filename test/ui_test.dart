@@ -187,6 +187,45 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('wide screens put the controls beside the grid', (t) async {
+    await start(t);
+    t.view.devicePixelRatio = 1;
+    t.view.padding = FakeViewPadding.zero;
+    // A laptop, a large screen, a squarish window, a phone on its side.
+    for (final size in const [
+      Size(1366, 650),
+      Size(2560, 1300),
+      Size(900, 1000),
+      Size(844, 340),
+    ]) {
+      t.view.physicalSize = size;
+      await settle(t);
+      final menu = t.getRect(find.byType(Board));
+      final play = t.getRect(find.widgetWithText(FilledButton, 'Play'));
+      expect(play.left, greaterThan(menu.right));
+      expect(menu.center.dy, closeTo(size.height / 2, 1));
+      await tap(t, find.text('Play'));
+      await tap(t, find.text('Easy'));
+      final grid = t.getRect(find.byType(Board));
+      expect(grid.width, grid.height);
+      expect(grid.center.dy, closeTo(size.height / 2, 1));
+      expect(grid.width, greaterThan(size.height < 400 ? 300 : 500));
+      for (final f in [
+        find.byTooltip('Settings'),
+        find.text('Check'),
+        for (var d = 1; d <= 9; d++) find.byKey(ValueKey(d)),
+      ]) {
+        final r = t.getRect(f);
+        expect(r.left, greaterThan(grid.right));
+        expect(r.right, lessThan(grid.right + 360));
+        expect(r.top >= 0 && r.bottom <= size.height, true);
+      }
+      await tap(t, find.byTooltip('Back to menu'));
+      await tap(t, find.text('Quit puzzle'));
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('quit puzzle removes it', (t) async {
     await start(t);
     await tap(t, find.text('Play'));

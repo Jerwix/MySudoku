@@ -72,6 +72,7 @@ class _GamePageState extends State<GamePage> {
       SnackBar(
         content: Text(text, textAlign: TextAlign.center),
         behavior: SnackBarBehavior.floating,
+        width: isWide(context) ? 280 : null,
         duration: const Duration(milliseconds: 1600),
       ),
     );
@@ -184,119 +185,165 @@ class _GamePageState extends State<GamePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context), s = store.settings;
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && !_asking && !game.solved) _back();
-      },
-      child: Scaffold(
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                // Everything but the grid is 212 high; the rest is shared out as space.
-                final side = min(box.maxWidth, box.maxHeight - 212);
-                return Column(
-                  children: [
-                    SizedBox(
-                      height: 52,
-                      child: Row(
-                        children: [
-                          IconButton(
-                            onPressed: _back,
-                            tooltip: 'Back to menu',
-                            icon: const Icon(Icons.arrow_back),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            difficultyNames[game.puzzle.difficulty],
-                            style: TextStyle(
-                              color: p.text,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const Spacer(),
-                          if (s.timer) _Clock(game),
-                          IconButton(
-                            onPressed: _settings,
-                            tooltip: 'Settings',
-                            icon: const Icon(Icons.settings_outlined),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(flex: 2),
-                    SizedBox.square(
-                      dimension: side,
-                      child: Board(
-                        game: game,
-                        digitSize: s.digitSize,
-                        noteSize: s.noteSize,
-                        onTap: (i) {
-                          if (!game.solved) _done(game.tapCell(i));
-                        },
-                      ),
-                    ),
-                    const Spacer(),
-                    ListenableBuilder(
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped && !_asking && !game.solved) _back();
+    },
+    child: Scaffold(
+      body: SafeArea(
+        child: Center(child: isWide(context) ? _sideBySide() : _stacked()),
+      ),
+    ),
+  );
+
+  Widget _stacked() => PhoneSized(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+      child: LayoutBuilder(
+        // Everything but the grid is 212 high; the rest is shared out as space.
+        builder: (context, box) => Column(
+          children: [
+            _header(),
+            const Spacer(flex: 2),
+            _board(min(box.maxWidth, box.maxHeight - 212)),
+            const Spacer(),
+            _actions(),
+            const SizedBox(height: 16),
+            ListenableBuilder(
+              listenable: game,
+              builder: (context, _) =>
+                  Row(children: [for (var d = 1; d <= 9; d++) _digit(d)]),
+            ),
+            const Spacer(flex: 2),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _sideBySide() => Padding(
+    padding: const EdgeInsets.all(16),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        const panel = 316.0, gap = 32.0;
+        final side = min(min(box.maxHeight, box.maxWidth - panel - gap), 720.0);
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _board(side),
+            const SizedBox(width: gap),
+            SizedBox(
+              width: panel,
+              height: min(box.maxHeight, 460),
+              child: Column(
+                children: [
+                  _header(),
+                  const SizedBox(height: 8),
+                  _actions(),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ListenableBuilder(
                       listenable: game,
                       builder: (context, _) => Column(
                         children: [
-                          Row(
-                            children: [
-                              _Action(Icons.edit_outlined, 'Marker', () {
-                                game.toggleMarker();
-                                feedback(Fx.select);
-                              }, on: game.marker),
-                              _Action(
-                                Icons.apps,
-                                'Mark all',
-                                () => _done(game.markAll()),
+                          for (var row = 0; row < 3; row++)
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var d = 1; d <= 3; d++)
+                                    _digit(row * 3 + d, large: true),
+                                ],
                               ),
-                              _Action(
-                                Icons.undo,
-                                'Undo',
-                                game.canUndo ? () => _done(game.undo()) : null,
-                              ),
-                              _Action(
-                                Icons.backspace_outlined,
-                                'Erase',
-                                () => _done(game.erase()),
-                                on: game.erasing,
-                              ),
-                              _Action(Icons.done_all, 'Check', _check),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              for (var d = 1; d <= 9; d++)
-                                _Digit(
-                                  d,
-                                  key: ValueKey(d),
-                                  left: 9 - game.counts[d],
-                                  on: game.digit == d,
-                                  onTap: () => _done(game.tapDigit(d)),
-                                ),
-                            ],
-                          ),
+                            ),
                         ],
                       ),
                     ),
-                    const Spacer(flex: 2),
-                  ],
-                );
-              },
+                  ),
+                ],
+              ),
             ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget _header() => SizedBox(
+    height: 52,
+    child: Row(
+      children: [
+        IconButton(
+          onPressed: _back,
+          tooltip: 'Back to menu',
+          icon: const Icon(Icons.arrow_back),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          difficultyNames[game.puzzle.difficulty],
+          style: TextStyle(
+            color: Palette.of(context).text,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
           ),
         ),
-      ),
-    );
-  }
+        const Spacer(),
+        if (store.settings.timer) _Clock(game),
+        IconButton(
+          onPressed: _settings,
+          tooltip: 'Settings',
+          icon: const Icon(Icons.settings_outlined),
+        ),
+      ],
+    ),
+  );
+
+  Widget _board(double side) => SizedBox.square(
+    dimension: side,
+    child: Board(
+      game: game,
+      digitSize: store.settings.digitSize,
+      noteSize: store.settings.noteSize,
+      onTap: (i) {
+        if (!game.solved) _done(game.tapCell(i));
+      },
+    ),
+  );
+
+  Widget _actions() => ListenableBuilder(
+    listenable: game,
+    builder: (context, _) => Row(
+      children: [
+        _Action(Icons.edit_outlined, 'Marker', () {
+          game.toggleMarker();
+          feedback(Fx.select);
+        }, on: game.marker),
+        _Action(Icons.apps, 'Mark all', () => _done(game.markAll())),
+        _Action(
+          Icons.undo,
+          'Undo',
+          game.canUndo ? () => _done(game.undo()) : null,
+        ),
+        _Action(
+          Icons.backspace_outlined,
+          'Erase',
+          () => _done(game.erase()),
+          on: game.erasing,
+        ),
+        _Action(Icons.done_all, 'Check', _check),
+      ],
+    ),
+  );
+
+  Widget _digit(int d, {bool large = false}) => _Digit(
+    d,
+    key: ValueKey(d),
+    left: 9 - game.counts[d],
+    on: game.digit == d,
+    onTap: () => _done(game.tapDigit(d)),
+    large: large,
+  );
 }
 
 class _Action extends StatelessWidget {
@@ -356,8 +403,12 @@ class _Digit extends StatelessWidget {
     required this.left,
     required this.on,
     required this.onTap,
+    this.large = false,
   });
   final int digit, left;
+
+  /// For the 3 x 3 keys of wide screens.
+  final bool large;
   final bool on;
   final VoidCallback onTap;
 
@@ -371,7 +422,9 @@ class _Digit extends StatelessWidget {
         : p.entered;
     return Expanded(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
+        padding: large
+            ? const EdgeInsets.all(3)
+            : const EdgeInsets.symmetric(horizontal: 2),
         child: Opacity(
           opacity: done && !on ? 0.5 : 1,
           child: Material(
@@ -390,7 +443,7 @@ class _Digit extends StatelessWidget {
                         '$digit',
                         style: TextStyle(
                           color: color,
-                          fontSize: 30,
+                          fontSize: large ? 38 : 30,
                           height: 1.2,
                           fontWeight: FontWeight.w500,
                         ),
@@ -399,7 +452,7 @@ class _Digit extends StatelessWidget {
                         '${done ? 0 : left}',
                         style: TextStyle(
                           color: on ? p.onSame : p.muted,
-                          fontSize: 13,
+                          fontSize: large ? 15 : 13,
                         ),
                       ),
                     ],

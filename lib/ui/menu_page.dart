@@ -26,69 +26,111 @@ class _MenuPageState extends State<MenuPage> {
   }
 
   Future<void> _play() async {
-    final d = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: Palette.of(context).background,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => const _Difficulties(),
-    );
+    final background = Palette.of(context).background;
+    final d = isWide(context)
+        ? await showDialog<int>(
+            context: context,
+            builder: (_) => Dialog(
+              backgroundColor: background,
+              child: const SizedBox(
+                width: 340,
+                child: Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: _Difficulties(),
+                ),
+              ),
+            ),
+          )
+        : await showModalBottomSheet<int>(
+            context: context,
+            backgroundColor: background,
+            showDragHandle: true,
+            isScrollControlled: true,
+            builder: (_) => const _Difficulties(),
+          );
     if (d == null || !mounted) return;
     final id = store.pick(d);
     if (id >= 0) await _open(GamePage(id: id));
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Stack(
-      children: [
-        const Positioned.fill(child: DriftingDigits()),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
-            child: Column(
-              children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    onPressed: () => _open(const ProfilePage()),
-                    tooltip: 'Profile',
-                    iconSize: 32,
-                    icon: const Icon(Icons.account_circle_outlined),
-                  ),
-                ),
-                const Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: SelfSolvingBoard(),
-                  ),
-                ),
-                if (store.hasUnfinished)
-                  _Item(
-                    'Continue',
-                    () => _open(const ContinuePage()),
-                    main: true,
-                  ),
-                _Item('Play', _play, main: !store.hasUnfinished),
-                _Item('History', () => _open(const HistoryPage())),
-                _Item('Settings', () => _open(const SettingsPage())),
-                if (canQuit) _Item('Quit', quit),
-                if (installHint case final hint?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: Text(
-                      hint,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Palette.of(context).muted),
-                    ),
-                  ),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final profile = Align(
+      alignment: Alignment.centerRight,
+      child: IconButton(
+        onPressed: () => _open(const ProfilePage()),
+        tooltip: 'Profile',
+        iconSize: 32,
+        icon: const Icon(Icons.account_circle_outlined),
+      ),
+    );
+    final items = [
+      if (store.hasUnfinished)
+        _Item('Continue', () => _open(const ContinuePage()), main: true),
+      _Item('Play', _play, main: !store.hasUnfinished),
+      _Item('History', () => _open(const HistoryPage())),
+      _Item('Settings', () => _open(const SettingsPage())),
+      if (canQuit) _Item('Quit', quit),
+      if (installHint case final hint?)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Text(
+            hint,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Palette.of(context).muted),
           ),
         ),
-      ],
-    ),
-  );
+    ];
+    return Scaffold(
+      body: Stack(
+        children: [
+          const Positioned.fill(child: DriftingDigits()),
+          SafeArea(
+            child: isWide(context)
+                ? Container(
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.all(24),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: const SelfSolvingBoard(),
+                          ),
+                        ),
+                        const SizedBox(width: 48),
+                        SizedBox(
+                          width: 280,
+                          child: SingleChildScrollView(
+                            child: Column(children: [profile, ...items]),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : PhoneSized(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                      child: Column(
+                        children: [
+                          profile,
+                          const Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: SelfSolvingBoard(),
+                            ),
+                          ),
+                          ...items,
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Item extends StatelessWidget {
