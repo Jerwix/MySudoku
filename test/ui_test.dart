@@ -243,6 +243,29 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the small grid in settings follows every choice', (t) async {
+    await start(t);
+    await tap(t, find.text('Settings'));
+    Board board() => t.widget<Board>(find.byType(Board));
+    final digits = board().digitSize, notes = board().noteSize;
+    await t.drag(find.byType(Slider).first, const Offset(60, 0));
+    await t.pump();
+    expect(board().digitSize, greaterThan(digits));
+    await t.drag(find.byType(Slider).last, const Offset(-60, 0));
+    await t.pump();
+    expect(board().noteSize, lessThan(notes));
+    for (final (name, h) in [
+      ('None', Highlight.none),
+      ('Limited', Highlight.limited),
+      ('Full', Highlight.full),
+    ]) {
+      await t.ensureVisible(find.text(name));
+      await tap(t, find.text(name));
+      expect(board().highlight, h);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('wide screens put the controls beside the grid', (t) async {
     await start(t);
     t.view.devicePixelRatio = 1;

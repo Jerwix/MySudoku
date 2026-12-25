@@ -61,13 +61,17 @@ class _BoardPreviewState extends State<BoardPreview> {
           heightFactor: 1 / 3,
           child: AspectRatio(
             aspectRatio: 1,
-            child: Board(
-              game: _game,
-              digitSize: store.settings.digitSize,
-              noteSize: store.settings.noteSize,
-              highlight: widget.everyColour
-                  ? Highlight.full
-                  : store.settings.highlight,
+            // Its own listener: a const parent is not rebuilt.
+            child: ListenableBuilder(
+              listenable: store.settings,
+              builder: (context, _) => Board(
+                game: _game,
+                digitSize: store.settings.digitSize,
+                noteSize: store.settings.noteSize,
+                highlight: widget.everyColour
+                    ? Highlight.full
+                    : store.settings.highlight,
+              ),
             ),
           ),
         ),
