@@ -36,8 +36,34 @@
     addEventListener('flutter-first-frame', () => document.getElementById('loading')?.remove());
     // Keeps a copy of the app for playing offline; see tools/sw.js.
     if ('serviceWorker' in navigator) {
-      addEventListener('load', () =>
-        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
+      const worker = navigator.serviceWorker, updating = worker.controller;
+      let used = false, asked = false;
+      for (const type of ['pointerdown', 'keydown']) {
+        addEventListener(type, () => used = true, { capture: true, once: true });
+      }
+      // A new version is ready: start it now, unless the player has already
+      // begun; then it starts the next time. At most once per visit.
+      worker.addEventListener('controllerchange', () => {
+        try {
+          if (!updating || used || sessionStorage.getItem('updated')) return;
+          sessionStorage.setItem('updated', '1');
+          location.reload();
+        } catch (_) {}
+      });
+      // Only once the app has read all its files, so that they are of one
+      // version; or after a while, so that a version that fails is replaced.
+      const ask = () => {
+        if (asked) return;
+        asked = true;
+        worker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+      };
+      addEventListener('flutter-first-frame', ask);
+      setTimeout(ask, 15000);
+      // An app left open for days also looks when it is shown again.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || !asked) return;
+        worker.getRegistration().then((r) => r?.update()).catch(() => {});
+      });
     }
   </script>
   <script src="flutter_bootstrap.js" async></script>

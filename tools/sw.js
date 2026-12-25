@@ -6,13 +6,16 @@ const FILES = {}; // path: SHA-256
 const PREFIX = 'mysudoku-';
 const CACHE = PREFIX + VERSION;
 
-// A new version downloads in the background, all or nothing, and takes over
-// when the app is next opened. The hashes keep two versions from mixing.
+// A new version downloads in the background, all or nothing, and replaces the
+// old one as soon as it is complete; web/index.html then decides whether to
+// start it at once. The hashes keep two versions from mixing. Saved games are
+// in localStorage and are not touched.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
       cache.addAll(Object.entries(FILES).map(([path, hash]) =>
-        new Request(path, { cache: 'no-cache', integrity: 'sha256-' + hash })))),
+        new Request(path, { cache: 'no-cache', integrity: 'sha256-' + hash }))))
+      .then(() => self.skipWaiting()),
   );
 });
 
