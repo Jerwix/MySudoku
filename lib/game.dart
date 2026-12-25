@@ -74,7 +74,17 @@ class Game extends ChangeNotifier {
   /// With [digitFirst] no cell is ever selected: the chosen digit, or Erase,
   /// is used on each cell tapped.
   int cell = -1, digit = 0;
-  bool marker = false, digitFirst = false, erasing = false, showErrors = false;
+  bool marker = false, erasing = false, showErrors = false;
+
+  bool _digitFirst = false;
+  bool get digitFirst => _digitFirst;
+  set digitFirst(bool on) {
+    if (on == _digitFirst) return;
+    _digitFirst = on;
+    cell = -1;
+    erasing = false;
+    notifyListeners();
+  }
 
   bool get solved => _right == 81;
   bool get canUndo => _undoCount > 0;

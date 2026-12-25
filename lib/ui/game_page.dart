@@ -11,6 +11,7 @@ import '../store.dart';
 import 'board.dart';
 import 'common.dart';
 import 'palette.dart';
+import 'settings_page.dart';
 
 class GamePage extends StatefulWidget {
   const GamePage({super.key, required this.id});
@@ -115,6 +116,19 @@ class _GamePageState extends State<GamePage> {
     Navigator.pop(context);
   }
 
+  Future<void> _settings() async {
+    _asking = true;
+    game.pause();
+    await go<void>(context, const SettingsPage());
+    _asking = false;
+    if (!mounted) return;
+    game
+      ..digitFirst = store.settings.digitFirst
+      ..resume();
+    keepAwake(store.settings.awake);
+    setState(() {});
+  }
+
   Future<void> _finish() async {
     final d = game.puzzle.difficulty, time = game.seconds;
     final before = store.history.stats();
@@ -207,7 +221,11 @@ class _GamePageState extends State<GamePage> {
                           ),
                           const Spacer(),
                           if (s.timer) _Clock(game),
-                          const SizedBox(width: 12),
+                          IconButton(
+                            onPressed: _settings,
+                            tooltip: 'Settings',
+                            icon: const Icon(Icons.settings_outlined),
+                          ),
                         ],
                       ),
                     ),

@@ -159,6 +159,34 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('settings opened from a game apply to it at once', (t) async {
+    await start(t);
+    await tap(t, find.text('Play'));
+    await tap(t, find.text('Easy'));
+    final game = t.widget<Board>(find.byType(Board)).game;
+    await tapCell(t, game.cells.indexOf(0));
+    expect(game.cell, isNot(-1));
+
+    await tap(t, find.byTooltip('Settings'));
+    await tap(t, find.text('Dark'));
+    await t.ensureVisible(find.text('Number first'));
+    await tap(t, find.text('Number first'));
+    await t.ensureVisible(find.text('Show timer'));
+    await tap(t, find.text('Show timer'));
+    await t.pageBack();
+    await settle(t);
+
+    final board = t.widget<Board>(find.byType(Board));
+    expect(identical(board.game, game), true);
+    expect((game.digitFirst, game.cell), (true, -1));
+    expect(find.text('0:00'), findsNothing);
+    expect(
+      Palette.of(t.element(find.byType(Board))).background,
+      Palette.all[1].background,
+    );
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('quit puzzle removes it', (t) async {
     await start(t);
     await tap(t, find.text('Play'));
