@@ -17,9 +17,6 @@ flutter install --release
 `flutter install` may uninstall the old version first, which deletes saved games.
 To update and keep them, use `adb install -r build/app/outputs/flutter-apk/app-release.apk`.
 
-The app is signed with this PC's debug key (`%USERPROFILE%\.android\debug.keystore`).
-Android only accepts updates signed with the same key, so keep a copy of that file.
-
 ## Layout
 
 | Path | What |
