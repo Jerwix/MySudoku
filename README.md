@@ -2,7 +2,12 @@
 
 Offline Android sudoku for personal use: no ads, no internet permission.
 
-## Install on the phone
+## Download
+
+[Latest version](https://github.com/Jerwix/MySudoku/releases/latest): download `MySudoku.apk` on the phone and open it.
+Needs Android 9 or newer on a 64-bit phone. To update, install the new file over the old one; do not uninstall first, or saved games are lost.
+
+## Build and install
 
 ```
 flutter build apk --release --target-platform android-arm64
